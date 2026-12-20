@@ -1,0 +1,4328 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "Clipper",
+  "version": "0.1.0"
+ },
+ "paths": {
+  "/api/health": {
+   "get": {
+    "summary": "Health",
+    "operationId": "health_api_health_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/config": {
+   "get": {
+    "summary": "Config",
+    "operationId": "config_api_config_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/accounts": {
+   "get": {
+    "summary": "Accounts List",
+    "description": "Comptes de publication et compte actif. Chaque compte a ses dossiers, sa file Buffer, ses stats.",
+    "operationId": "accounts_list_api_accounts_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/account": {
+   "put": {
+    "summary": "Account Switch",
+    "description": "Change de compte : dossiers, projets, file Buffer, stats, tendances, recherches… (et le compte par défaut\nde la ligne de commande). Les tâches déjà lancées gardent leur compte.",
+    "operationId": "account_switch_api_account_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AccountReq"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/styles": {
+   "get": {
+    "summary": "Styles",
+    "operationId": "styles_api_styles_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects": {
+   "get": {
+    "summary": "Projects",
+    "operationId": "projects_api_projects_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "summary": "New Project",
+    "operationId": "new_project_api_projects_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NewProject"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{p}": {
+   "get": {
+    "summary": "Project",
+    "operationId": "project_api_projects__p__get",
+    "parameters": [
+     {
+      "name": "p",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "P"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "summary": "Delete Project",
+    "description": "Envoie le dossier du projet dans la Corbeille (récupérable). 409 si un clip est en file Buffer ou\npublié (sauf force=true), si un fichier est ouvert ailleurs ou si une tâche tourne sur ce projet.",
+    "operationId": "delete_project_api_projects__p__delete",
+    "parameters": [
+     {
+      "name": "p",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "P"
+      }
+     },
+     {
+      "name": "force",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "default": false,
+       "title": "Force"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{p}/meta": {
+   "patch": {
+    "summary": "Patch Meta",
+    "operationId": "patch_meta_api_projects__p__meta_patch",
+    "parameters": [
+     {
+      "name": "p",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "P"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MetaPatch"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{p}/analyze": {
+   "post": {
+    "summary": "Analyze",
+    "operationId": "analyze_api_projects__p__analyze_post",
+    "parameters": [
+     {
+      "name": "p",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "P"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{p}/select": {
+   "post": {
+    "summary": "Select",
+    "operationId": "select_api_projects__p__select_post",
+    "parameters": [
+     {
+      "name": "p",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "P"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SelectReq"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{p}/more": {
+   "post": {
+    "summary": "More",
+    "description": "Ré-analyse (si reanalyze) puis cherche d'AUTRES clips, ajoutés à la suite (tâche « more »).",
+    "operationId": "more_api_projects__p__more_post",
+    "parameters": [
+     {
+      "name": "p",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "P"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MoreReq"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{p}/approve": {
+   "post": {
+    "summary": "Approve",
+    "operationId": "approve_api_projects__p__approve_post",
+    "parameters": [
+     {
+      "name": "p",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "P"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ApproveReq"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{p}/clips/{n}/voice": {
+   "get": {
+    "summary": "Voice Info",
+    "description": "Phrases à dire (une seule pour un clip, une par entrée + verdict pour un ranking), prises déjà faites,\net la version transformée si elle existe.",
+    "operationId": "voice_info_api_projects__p__clips__n__voice_get",
+    "parameters": [
+     {
+      "name": "p",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "P"
+      }
+     },
+     {
+      "name": "n",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "N"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "put": {
+    "summary": "Voice Upload",
+    "description": "Prise enregistrée par le navigateur (corps brut : audio/webm, ogg ou wav). Le moteur coupe les silences,\nrègle le volume (-16 LUFS) et l'enregistre en clipNN_vo[_pK|_outro].wav. 400 si la prise est vide.",
+    "operationId": "voice_upload_api_projects__p__clips__n__voice_put",
+    "parameters": [
+     {
+      "name": "p",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "P"
+      }
+     },
+     {
+      "name": "n",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "N"
+      }
+     },
+     {
+      "name": "part",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer",
+         "maximum": 6,
+         "minimum": 1
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Part"
+      }
+     },
+     {
+      "name": "outro",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "default": false,
+       "title": "Outro"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "summary": "Voice Delete",
+    "description": "Supprime une prise (pour la refaire). Supprimer la 1re phrase retire aussi la version transformée.",
+    "operationId": "voice_delete_api_projects__p__clips__n__voice_delete",
+    "parameters": [
+     {
+      "name": "p",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "P"
+      }
+     },
+     {
+      "name": "n",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "N"
+      }
+     },
+     {
+      "name": "part",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer",
+         "maximum": 6,
+         "minimum": 1
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Part"
+      }
+     },
+     {
+      "name": "outro",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "default": false,
+       "title": "Outro"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{p}/voice/write": {
+   "post": {
+    "summary": "Voice Write",
+    "description": "Claude rédige la phrase de voix off (`vo_text`) des clips validés qui n'en ont pas (ou de `only` avec\n`force`) → tâche `voice` (quelques secondes). Le texte apparaît ensuite dans GET …/clips/{n}/voice.",
+    "operationId": "voice_write_api_projects__p__voice_write_post",
+    "parameters": [
+     {
+      "name": "p",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "P"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/VoiceWriteReq"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{p}/story": {
+   "post": {
+    "summary": "Story",
+    "description": "Story (carte d'actu) : Claude propose un arc de 3–6 segments (30–45 s) de la vidéo, ajouté comme clip\n(`segments`, `headline`, `layout: news`) puis rendu → tâche `story`. La story apparaît dans GET /clips.",
+    "operationId": "story_api_projects__p__story_post",
+    "parameters": [
+     {
+      "name": "p",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "P"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/StoryReq"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{p}/clips/{n}/voice/render": {
+   "post": {
+    "summary": "Voice Render",
+    "description": "Fabrique clipNN_tx.mp4 (ta voix par-dessus le clip) → tâche `voice` (quelques secondes).",
+    "operationId": "voice_render_api_projects__p__clips__n__voice_render_post",
+    "parameters": [
+     {
+      "name": "p",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "P"
+      }
+     },
+     {
+      "name": "n",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "N"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{p}/clips/{n}": {
+   "patch": {
+    "summary": "Edit Clip",
+    "description": "Modifier un clip proposé (titres, descriptions, hook, bornes…) avant le rendu. Aussi `vo_text` / `vo_outro`\n(voix off de la version transformée YouTube/Instagram, enregistrée avec `clipper voice`).",
+    "operationId": "edit_clip_api_projects__p__clips__n__patch",
+    "parameters": [
+     {
+      "name": "p",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "P"
+      }
+     },
+     {
+      "name": "n",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "N"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "additionalProperties": true,
+        "title": "Patch"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "summary": "Delete Clip",
+    "description": "Supprime définitivement un clip : ses fichiers rendus, et il disparaît des propositions.",
+    "operationId": "delete_clip_api_projects__p__clips__n__delete",
+    "parameters": [
+     {
+      "name": "p",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "P"
+      }
+     },
+     {
+      "name": "n",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "N"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{p}/copy": {
+   "get": {
+    "summary": "Copy Scores",
+    "description": "Note /100 les textes de chaque clip (hook, titres, descriptions, hashtags, langue). Local, 0 token.",
+    "operationId": "copy_scores_api_projects__p__copy_get",
+    "parameters": [
+     {
+      "name": "p",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "P"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{p}/copy/fix": {
+   "post": {
+    "summary": "Copy Fix",
+    "description": "Claude réécrit les textes des clips sous le seuil (tâche « copy »).",
+    "operationId": "copy_fix_api_projects__p__copy_fix_post",
+    "parameters": [
+     {
+      "name": "p",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "P"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CopyFixReq"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{p}/clips/{n}/copy/undo": {
+   "post": {
+    "summary": "Copy Undo",
+    "description": "Remet les textes d'avant le dernier Fix du clip n.",
+    "operationId": "copy_undo_api_projects__p__clips__n__copy_undo_post",
+    "parameters": [
+     {
+      "name": "p",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "P"
+      }
+     },
+     {
+      "name": "n",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "N"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{p}/render": {
+   "post": {
+    "summary": "Render",
+    "operationId": "render_api_projects__p__render_post",
+    "parameters": [
+     {
+      "name": "p",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "P"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RenderReq"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/clips": {
+   "get": {
+    "summary": "All Clips",
+    "description": "Tous les clips de tous les projets (moments d'un live compris), du plus récent au plus ancien.\n`files.tx` = version transformée avec la voix off (YouTube/Instagram), `files.vo` = prise de voix.",
+    "operationId": "all_clips_api_clips_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{p}/clips/{n}/frame": {
+   "get": {
+    "summary": "Clip Frame",
+    "description": "Image du clip rendu (9:16), pour choisir la couverture.",
+    "operationId": "clip_frame_api_projects__p__clips__n__frame_get",
+    "parameters": [
+     {
+      "name": "p",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "P"
+      }
+     },
+     {
+      "name": "n",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "N"
+      }
+     },
+     {
+      "name": "t",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "number",
+       "description": "secondes depuis le début du clip",
+       "default": 0.0,
+       "title": "T"
+      },
+      "description": "secondes depuis le début du clip"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{p}/clips/{n}/cover": {
+   "put": {
+    "summary": "Clip Cover",
+    "description": "Refait clipNN_cover.jpg à l'instant t (mémorisé pour les prochains rendus).",
+    "operationId": "clip_cover_api_projects__p__clips__n__cover_put",
+    "parameters": [
+     {
+      "name": "p",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "P"
+      }
+     },
+     {
+      "name": "n",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "N"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CoverReq"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{p}/frame": {
+   "get": {
+    "summary": "Frame",
+    "description": "Image de la vidéo source (JPEG, taille réelle) pour cadrer la facecam.",
+    "operationId": "frame_api_projects__p__frame_get",
+    "parameters": [
+     {
+      "name": "p",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "P"
+      }
+     },
+     {
+      "name": "t",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "secondes ; défaut : 10 % de la vidéo",
+       "title": "T"
+      },
+      "description": "secondes ; défaut : 10 % de la vidéo"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{p}/cam": {
+   "put": {
+    "summary": "Set Cam",
+    "operationId": "set_cam_api_projects__p__cam_put",
+    "parameters": [
+     {
+      "name": "p",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "P"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CamBox"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "summary": "No Cam",
+    "operationId": "no_cam_api_projects__p__cam_delete",
+    "parameters": [
+     {
+      "name": "p",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "P"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{p}/framing": {
+   "get": {
+    "summary": "Get Framing",
+    "description": "Cadrage mémorisé pour le créateur du projet (cam_h, game_x, zoom) + bornes, pour les curseurs.",
+    "operationId": "get_framing_api_projects__p__framing_get",
+    "parameters": [
+     {
+      "name": "p",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "P"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "put": {
+    "summary": "Put Framing",
+    "description": "Mémorise le cadrage pour le créateur (valeurs fusionnées ; null retire une valeur). Puis rendre.",
+    "operationId": "put_framing_api_projects__p__framing_put",
+    "parameters": [
+     {
+      "name": "p",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "P"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "additionalProperties": true,
+        "title": "Body"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "summary": "Del Framing",
+    "operationId": "del_framing_api_projects__p__framing_delete",
+    "parameters": [
+     {
+      "name": "p",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "P"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{p}/files/{rel}": {
+   "get": {
+    "summary": "Files",
+    "operationId": "files_api_projects__p__files__rel__get",
+    "parameters": [
+     {
+      "name": "p",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "P"
+      }
+     },
+     {
+      "name": "rel",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Rel"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/record": {
+   "post": {
+    "summary": "Record",
+    "operationId": "record_api_record_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RecordReq"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/batch": {
+   "post": {
+    "summary": "Batch",
+    "operationId": "batch_api_batch_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BatchReq"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/stats": {
+   "post": {
+    "summary": "Stats",
+    "operationId": "stats_api_stats_post",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/stats/data": {
+   "get": {
+    "summary": "Stats Data",
+    "operationId": "stats_data_api_stats_data_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/insights": {
+   "get": {
+    "summary": "Insights",
+    "operationId": "insights_api_insights_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/buffer": {
+   "get": {
+    "summary": "Buffer List",
+    "description": "Ce qui est prêt à programmer dans Buffer (une entrée par post).",
+    "operationId": "buffer_list_api_buffer_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BufferList"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "summary": "Buffer Pack",
+    "operationId": "buffer_pack_api_buffer_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BufferReq"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/buffer/now": {
+   "get": {
+    "summary": "Buffer Now",
+    "description": "Clips programmés plus tard qui gagneraient à être publiés maintenant (sans appel à Buffer).",
+    "operationId": "buffer_now_api_buffer_now_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/NowList"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/buffer/post-now": {
+   "post": {
+    "summary": "Buffer Post Now",
+    "description": "Publie tout de suite ce clip via Buffer : toutes ses plateformes prévues, ou seulement `platforms`.\n400 si une plateforme demandée n'a pas de post à venir pour ce clip.",
+    "operationId": "buffer_post_now_api_buffer_post_now_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PostNowReq"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/buffer/done": {
+   "post": {
+    "summary": "Buffer Done",
+    "description": "« Publié à la main » : le post sort de la liste (et de Buffer s'il y était encore programmé).",
+    "operationId": "buffer_done_api_buffer_done_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DoneReq"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/trending": {
+   "get": {
+    "summary": "Trending List",
+    "description": "Dernier classement des vidéos qui buzzent + créateurs suivis. Ne télécharge rien.\nmode = channels (créateurs suivis) | gta6 (tout YouTube US sur GTA 6) | rank | fresh.\nkind = all | live (en direct + rediffusions de lives) | video (vidéos classiques).\nfresh = 24 : vue « 🔥 < 24 h » (nouvelles vidéos GTA 6 des créateurs prioritaires, pas encore clippées ;\n`fresh: true`, `age_h` par vidéo) ; relancer la recherche avec POST /api/trending {\"fresh\": 24}.",
+    "operationId": "trending_list_api_trending_get",
+    "parameters": [
+     {
+      "name": "top",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "default": 30,
+       "title": "Top"
+      }
+     },
+     {
+      "name": "mode",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "default": "channels",
+       "title": "Mode"
+      }
+     },
+     {
+      "name": "kind",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "default": "all",
+       "title": "Kind"
+      }
+     },
+     {
+      "name": "fresh",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "number",
+         "maximum": 168,
+         "exclusiveMinimum": 0
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Fresh"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "summary": "Trending Refresh",
+    "description": "Relance la recherche (tâche, ~1–3 min selon le nombre de créateurs suivis).",
+    "operationId": "trending_refresh_api_trending_post",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TrendReq"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/names": {
+   "get": {
+    "summary": "Names List",
+    "description": "Noms bien écrits pour les sous-titres (preset + clips/names.toml), avec leurs variantes corrigées.",
+    "operationId": "names_list_api_names_get",
+    "parameters": [
+     {
+      "name": "creator",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Creator"
+      }
+     },
+     {
+      "name": "preset",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Preset"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "summary": "Names Add",
+    "operationId": "names_add_api_names_post",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NameReq"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/names/{name}": {
+   "delete": {
+    "summary": "Names Delete",
+    "operationId": "names_delete_api_names__name__delete",
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Name"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/searches": {
+   "get": {
+    "summary": "Searches List",
+    "description": "Requêtes de recherche TikTok (clips/searches.json, recopiées de TikTok Studio) ; expirées = ignorées.",
+    "operationId": "searches_list_api_searches_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "summary": "Searches Add",
+    "operationId": "searches_add_api_searches_post",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SearchAddReq"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "summary": "Searches Remove",
+    "operationId": "searches_remove_api_searches_delete",
+    "parameters": [
+     {
+      "name": "query",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Query"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/trends/discover": {
+   "post": {
+    "summary": "Trends Discover",
+    "description": "Recherche des tendances de la semaine pour le compte actif (tâche ; ajoutées avec source « auto »).",
+    "operationId": "trends_discover_api_trends_discover_post",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/trends": {
+   "get": {
+    "summary": "Trends List",
+    "description": "Tendances TikTok (clips/trends.json) : actives et expirées (expirées = ignorées partout).",
+    "operationId": "trends_list_api_trends_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "summary": "Trends Add",
+    "description": "Ajoute ou renouvelle une tendance.",
+    "operationId": "trends_add_api_trends_post",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TrendAddReq"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "summary": "Trends Remove",
+    "operationId": "trends_remove_api_trends_delete",
+    "parameters": [
+     {
+      "name": "name",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Name"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/versus/suggest": {
+   "get": {
+    "summary": "Versus Suggest",
+    "description": "Paires possibles : clips rendus de créateurs différents qui partagent la même tendance.",
+    "operationId": "versus_suggest_api_versus_suggest_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/versus": {
+   "post": {
+    "summary": "Versus",
+    "description": "Monte un « même moment, plusieurs streamers » (tâche, ~30 s–2 min). Vérifie les clips avant.",
+    "operationId": "versus_api_versus_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/VersusReq"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/rank/themes": {
+   "get": {
+    "summary": "Rank Themes",
+    "description": "Thèmes des rankings : clips rendus (count), entrées possibles (usable ≥ 3 = ranking possible),\njamais publiés seuls (fresh), déjà publiés seuls (published, au plus max_published par ranking).",
+    "operationId": "rank_themes_api_rank_themes_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/rank/tag": {
+   "post": {
+    "summary": "Rank Tag",
+    "description": "Donne 1–2 thèmes aux clips rendus qui n'en ont pas (Claude, repli mots-clés) → tâche `tag`.",
+    "operationId": "rank_tag_api_rank_tag_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TagReq"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/rank/plans": {
+   "get": {
+    "summary": "Rank Plans",
+    "description": "Plans de ranking, du plus récent au plus ancien (proposed | validated | rendered).",
+    "operationId": "rank_plans_api_rank_plans_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/rank/plan": {
+   "post": {
+    "summary": "Rank Plan",
+    "description": "Propose un ranking (tâche courte, sans rendu) : le plan apparaît dans GET /api/rank/plans.",
+    "operationId": "rank_plan_api_rank_plan_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RankPlanReq"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/rank/plans/{p}": {
+   "get": {
+    "summary": "Rank Plan Get",
+    "operationId": "rank_plan_get_api_rank_plans__p__get",
+    "parameters": [
+     {
+      "name": "p",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "P"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "patch": {
+    "summary": "Rank Plan Edit",
+    "description": "Réordonner (`order`), remplacer une entrée par une réserve (`replace`), valider (`validate`).",
+    "operationId": "rank_plan_edit_api_rank_plans__p__patch",
+    "parameters": [
+     {
+      "name": "p",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "P"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RankPlanPatch"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/rank/plans/{p}/render": {
+   "post": {
+    "summary": "Rank Plan Render",
+    "description": "Rend le ranking du plan (tâche ~1–3 min).",
+    "operationId": "rank_plan_render_api_rank_plans__p__render_post",
+    "parameters": [
+     {
+      "name": "p",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "P"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/trending/channels": {
+   "post": {
+    "summary": "Trending Add",
+    "operationId": "trending_add_api_trending_channels_post",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ChannelReq"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "summary": "Trending Remove",
+    "operationId": "trending_remove_api_trending_channels_delete",
+    "parameters": [
+     {
+      "name": "url",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Url"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/cleanup": {
+   "get": {
+    "summary": "Cleanup Preview",
+    "description": "Ce que le nettoyage supprimerait (sans rien supprimer) + réglage automatique actuel.",
+    "operationId": "cleanup_preview_api_cleanup_get",
+    "parameters": [
+     {
+      "name": "days",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "default": 30,
+       "title": "Days"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "summary": "Cleanup Run",
+    "description": "Supprime les vidéos des projets sans activité depuis `days` jours (tâche). `auto` mémorise le réglage.",
+    "operationId": "cleanup_run_api_cleanup_post",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CleanReq"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/cleanup/auto": {
+   "delete": {
+    "summary": "Cleanup Auto Off",
+    "operationId": "cleanup_auto_off_api_cleanup_auto_delete",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/buffer/schedule": {
+   "post": {
+    "summary": "Buffer Schedule",
+    "description": "Remplissage automatique de Buffer (tâche planifiée Windows) toutes les `every_h` heures ; 0 = arrêter.",
+    "operationId": "buffer_schedule_api_buffer_schedule_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BufferSchedule"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/update": {
+   "post": {
+    "summary": "Update",
+    "operationId": "update_api_update_post",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/jobs": {
+   "get": {
+    "summary": "Jobs List",
+    "operationId": "jobs_list_api_jobs_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/jobs/{jid}": {
+   "get": {
+    "summary": "Job",
+    "operationId": "job_api_jobs__jid__get",
+    "parameters": [
+     {
+      "name": "jid",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Jid"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/jobs/{jid}/stop": {
+   "post": {
+    "summary": "Job Stop",
+    "operationId": "job_stop_api_jobs__jid__stop_post",
+    "parameters": [
+     {
+      "name": "jid",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Jid"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/": {
+   "get": {
+    "summary": "Placeholder",
+    "operationId": "placeholder__get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "text/html": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "AccountReq": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "title": "Name",
+      "description": "compte à activer : gta | foot"
+     }
+    },
+    "type": "object",
+    "required": [
+     "name"
+    ],
+    "title": "AccountReq"
+   },
+   "ApproveReq": {
+    "properties": {
+     "picks": {
+      "items": {
+       "type": "integer"
+      },
+      "type": "array",
+      "title": "Picks"
+     }
+    },
+    "type": "object",
+    "required": [
+     "picks"
+    ],
+    "title": "ApproveReq"
+   },
+   "BatchReq": {
+    "properties": {
+     "lines": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Lines"
+     },
+     "auto_render": {
+      "type": "integer",
+      "title": "Auto Render",
+      "default": 75
+     },
+     "offline": {
+      "type": "boolean",
+      "title": "Offline",
+      "default": false
+     }
+    },
+    "type": "object",
+    "required": [
+     "lines"
+    ],
+    "title": "BatchReq"
+   },
+   "BufferList": {
+    "properties": {
+     "root": {
+      "type": "string",
+      "title": "Root"
+     },
+     "posts": {
+      "items": {
+       "$ref": "#/components/schemas/BufferPost"
+      },
+      "type": "array",
+      "title": "Posts"
+     },
+     "api": {
+      "type": "boolean",
+      "title": "Api"
+     },
+     "api_missing": {
+      "type": "string",
+      "title": "Api Missing"
+     },
+     "auto_every_h": {
+      "type": "integer",
+      "title": "Auto Every H",
+      "description": "Intervalle de la tâche « ClipperBuffer » en heures, 0 = inactive",
+      "default": 0
+     },
+     "auto_next": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Auto Next",
+      "description": "Prochaine exécution, heure de Paris 'AAAA-MM-JJ HH:MM'"
+     }
+    },
+    "type": "object",
+    "required": [
+     "root",
+     "posts",
+     "api",
+     "api_missing"
+    ],
+    "title": "BufferList"
+   },
+   "BufferPost": {
+    "properties": {
+     "key": {
+      "type": "string",
+      "title": "Key"
+     },
+     "platform": {
+      "type": "string",
+      "title": "Platform"
+     },
+     "when": {
+      "type": "string",
+      "title": "When",
+      "description": "Heure de Paris, 'AAAA-MM-JJ HH:MM'"
+     },
+     "title": {
+      "type": "string",
+      "title": "Title"
+     },
+     "text": {
+      "type": "string",
+      "title": "Text"
+     },
+     "dir": {
+      "type": "string",
+      "title": "Dir"
+     },
+     "creator": {
+      "type": "string",
+      "title": "Creator"
+     },
+     "in_buffer": {
+      "type": "boolean",
+      "title": "In Buffer"
+     },
+     "failed": {
+      "type": "boolean",
+      "title": "Failed",
+      "description": "Buffer n'a pas pu le publier : à publier à la main",
+      "default": false
+     },
+     "project_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Project Id",
+      "description": "Id du projet (comme GET /api/projects), null si supprimé"
+     },
+     "n": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "N",
+      "description": "Numéro du clip (clipNN)"
+     },
+     "cover": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cover",
+      "description": "URL de clipNN_cover.jpg, null si absente"
+     },
+     "video": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Video",
+      "description": "URL de clipNN.mp4, null si absente"
+     },
+     "source_date": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source Date",
+      "description": "Date de publication de la vidéo d'origine (AAAA-MM-JJ)"
+     }
+    },
+    "type": "object",
+    "required": [
+     "key",
+     "platform",
+     "when",
+     "title",
+     "text",
+     "dir",
+     "creator",
+     "in_buffer"
+    ],
+    "title": "BufferPost"
+   },
+   "BufferReq": {
+    "properties": {
+     "clean": {
+      "type": "boolean",
+      "title": "Clean",
+      "default": false
+     },
+     "limit": {
+      "type": "integer",
+      "maximum": 100.0,
+      "minimum": 1.0,
+      "title": "Limit",
+      "default": 10
+     },
+     "per_day": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "maximum": 3.0,
+        "minimum": 1.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Per Day"
+     },
+     "folders": {
+      "type": "boolean",
+      "title": "Folders",
+      "default": false
+     },
+     "include_folders": {
+      "type": "boolean",
+      "title": "Include Folders",
+      "default": false
+     },
+     "refresh": {
+      "type": "boolean",
+      "title": "Refresh",
+      "default": false
+     }
+    },
+    "type": "object",
+    "title": "BufferReq"
+   },
+   "BufferSchedule": {
+    "properties": {
+     "every_h": {
+      "type": "integer",
+      "maximum": 48.0,
+      "minimum": 0.0,
+      "title": "Every H",
+      "default": 12
+     }
+    },
+    "type": "object",
+    "title": "BufferSchedule"
+   },
+   "CamBox": {
+    "properties": {
+     "x": {
+      "type": "integer",
+      "title": "X"
+     },
+     "y": {
+      "type": "integer",
+      "title": "Y"
+     },
+     "w": {
+      "type": "integer",
+      "title": "W"
+     },
+     "h": {
+      "type": "integer",
+      "title": "H"
+     },
+     "remember": {
+      "type": "boolean",
+      "title": "Remember",
+      "default": true
+     }
+    },
+    "type": "object",
+    "required": [
+     "x",
+     "y",
+     "w",
+     "h"
+    ],
+    "title": "CamBox"
+   },
+   "ChannelReq": {
+    "properties": {
+     "url": {
+      "type": "string",
+      "title": "Url",
+      "description": "@KaiCenat ou URL de chaîne YouTube, ou twitch.tv/kaicenat (Twitch)"
+     },
+     "creator": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Creator",
+      "description": "Nom du dossier du créateur (défaut : le nom de la chaîne)"
+     }
+    },
+    "type": "object",
+    "required": [
+     "url"
+    ],
+    "title": "ChannelReq"
+   },
+   "CleanReq": {
+    "properties": {
+     "days": {
+      "type": "integer",
+      "maximum": 3650.0,
+      "minimum": 1.0,
+      "title": "Days",
+      "description": "Projets sans activité depuis au moins N jours",
+      "default": 30
+     },
+     "auto": {
+      "type": "boolean",
+      "title": "Auto",
+      "description": "true = garder ce réglage et nettoyer à chaque `clipper buffer`",
+      "default": false
+     }
+    },
+    "type": "object",
+    "title": "CleanReq"
+   },
+   "CopyFixReq": {
+    "properties": {
+     "only": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "integer"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Only",
+      "description": "numéros de clips ; null = tous"
+     },
+     "min": {
+      "type": "integer",
+      "maximum": 100.0,
+      "minimum": 0.0,
+      "title": "Min",
+      "description": "seuil : on réécrit les clips en dessous",
+      "default": 75
+     },
+     "force": {
+      "type": "boolean",
+      "title": "Force",
+      "description": "réécrire même au-dessus du seuil (bouton Fix d'un clip)",
+      "default": false
+     }
+    },
+    "type": "object",
+    "title": "CopyFixReq"
+   },
+   "CoverReq": {
+    "properties": {
+     "t": {
+      "type": "number",
+      "title": "T",
+      "description": "secondes depuis le début du clip"
+     },
+     "with_hook": {
+      "type": "boolean",
+      "title": "With Hook",
+      "default": true
+     }
+    },
+    "type": "object",
+    "required": [
+     "t"
+    ],
+    "title": "CoverReq"
+   },
+   "DoneReq": {
+    "properties": {
+     "key": {
+      "type": "string",
+      "title": "Key"
+     },
+     "platform": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Platform",
+      "description": "tiktok | youtube | instagram ; absent = toutes"
+     },
+     "done": {
+      "type": "boolean",
+      "title": "Done",
+      "description": "false = annuler",
+      "default": true
+     }
+    },
+    "type": "object",
+    "required": [
+     "key"
+    ],
+    "title": "DoneReq"
+   },
+   "HTTPValidationError": {
+    "properties": {
+     "detail": {
+      "items": {
+       "$ref": "#/components/schemas/ValidationError"
+      },
+      "type": "array",
+      "title": "Detail"
+     }
+    },
+    "type": "object",
+    "title": "HTTPValidationError"
+   },
+   "MetaPatch": {
+    "properties": {
+     "lang": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Lang"
+     },
+     "subs": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Subs"
+     },
+     "pub_lang": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Pub Lang"
+     },
+     "style": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Style",
+      "description": "{preset, text, active, size} ; null = style du preset"
+     }
+    },
+    "type": "object",
+    "title": "MetaPatch"
+   },
+   "MoreReq": {
+    "properties": {
+     "reanalyze": {
+      "type": "boolean",
+      "title": "Reanalyze",
+      "default": true
+     },
+     "focus": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 200
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Focus"
+     },
+     "offline": {
+      "type": "boolean",
+      "title": "Offline",
+      "default": false
+     }
+    },
+    "type": "object",
+    "title": "MoreReq"
+   },
+   "NameReq": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "maxLength": 60,
+      "minLength": 1,
+      "title": "Name",
+      "description": "nom tel qu'il doit apparaître (Leonida)"
+     },
+     "variants": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Variants",
+      "description": "variantes mal écrites à corriger (leonita…)"
+     },
+     "creator": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Creator",
+      "description": "seulement pour ce créateur"
+     },
+     "preset": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Preset",
+      "description": "seulement pour ce preset (gta6, foot…)"
+     }
+    },
+    "type": "object",
+    "required": [
+     "name"
+    ],
+    "title": "NameReq"
+   },
+   "NewProject": {
+    "properties": {
+     "url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Url",
+      "description": "vidéo ou VOD YouTube / Twitch (twitch.tv/videos/…)"
+     },
+     "file": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "File"
+     },
+     "start": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Start",
+      "description": "HH:MM:SS"
+     },
+     "end": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "End"
+     },
+     "creator": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Creator",
+      "description": "dossier ; vide = nom de la chaîne YouTube ou Twitch (obligatoire avec file)"
+     },
+     "gta": {
+      "type": "boolean",
+      "title": "Gta",
+      "default": false
+     },
+     "chat": {
+      "type": "boolean",
+      "title": "Chat",
+      "default": true
+     },
+     "lang": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Lang",
+      "description": "auto | en | fr | … (sous-titres)"
+     },
+     "subs": {
+      "type": "boolean",
+      "title": "Subs",
+      "default": true
+     },
+     "pub_lang": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Pub Lang",
+      "description": "langue des titres/descriptions"
+     },
+     "analyze": {
+      "type": "boolean",
+      "title": "Analyze",
+      "default": true
+     },
+     "media": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Media",
+      "description": "auto (défaut : audio d'abord au-delà de 90 min) | audio | video"
+     },
+     "priority": {
+      "type": "boolean",
+      "title": "Priority",
+      "description": "nouvelle vidéo d'un gros créateur : ses clips prennent le 1er créneau libre de la file (espacement respecté)",
+      "default": false
+     },
+     "foot": {
+      "type": "boolean",
+      "title": "Foot",
+      "description": "preset foot (compte foot) ; vrai par défaut quand le compte actif est foot",
+      "default": false
+     },
+     "watermark": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Watermark",
+      "description": "false = clips sans watermark (test de portée) ; null = compte"
+     },
+     "focus": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 200
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Focus",
+      "description": "consigne libre pour cette vidéo, ex. \"only the fails\" (les moments qui collent passent en premier, badge `focus_match`)"
+     }
+    },
+    "type": "object",
+    "title": "NewProject"
+   },
+   "NowList": {
+    "properties": {
+     "prime_time": {
+      "type": "boolean",
+      "title": "Prime Time",
+      "description": "Le public américain est réveillé (18 h → 4 h, heure de Paris)"
+     },
+     "suggestions": {
+      "items": {
+       "$ref": "#/components/schemas/NowSuggestion"
+      },
+      "type": "array",
+      "title": "Suggestions"
+     }
+    },
+    "type": "object",
+    "required": [
+     "prime_time",
+     "suggestions"
+    ],
+    "title": "NowList"
+   },
+   "NowSuggestion": {
+    "properties": {
+     "key": {
+      "type": "string",
+      "title": "Key"
+     },
+     "title": {
+      "type": "string",
+      "title": "Title"
+     },
+     "creator": {
+      "type": "string",
+      "title": "Creator"
+     },
+     "wait_h": {
+      "type": "integer",
+      "title": "Wait H",
+      "description": "Heures avant le premier créneau prévu"
+     },
+     "first": {
+      "type": "string",
+      "title": "First",
+      "description": "Premier créneau prévu, heure de Paris"
+     },
+     "platforms": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Platforms"
+     },
+     "reasons": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Reasons",
+      "description": "Pourquoi publier maintenant (français)"
+     },
+     "video": {
+      "type": "string",
+      "title": "Video"
+     },
+     "texts": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object",
+      "title": "Texts",
+      "description": "Texte à coller par plateforme"
+     },
+     "project_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Project Id"
+     },
+     "n": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "N"
+     },
+     "cover": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cover"
+     },
+     "source_date": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source Date"
+     }
+    },
+    "type": "object",
+    "required": [
+     "key",
+     "title",
+     "creator",
+     "wait_h",
+     "first",
+     "platforms",
+     "reasons",
+     "video",
+     "texts"
+    ],
+    "title": "NowSuggestion"
+   },
+   "PostNowReq": {
+    "properties": {
+     "key": {
+      "type": "string",
+      "title": "Key"
+     },
+     "platforms": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string",
+         "enum": [
+          "tiktok",
+          "youtube",
+          "instagram"
+         ]
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Platforms",
+      "description": "Seulement ces plateformes (les autres gardent leur créneau) ; absent ou vide = toutes"
+     }
+    },
+    "type": "object",
+    "required": [
+     "key"
+    ],
+    "title": "PostNowReq"
+   },
+   "RankPlanPatch": {
+    "properties": {
+     "order": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "integer"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Order",
+      "description": "anciens rangs dans le nouvel ordre : [3,1,5,2,4] → l'ancien #3 devient #1"
+     },
+     "replace": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/RankReplace"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "validate": {
+      "type": "boolean",
+      "title": "Validate",
+      "description": "marquer le plan comme validé",
+      "default": false
+     },
+     "sfx": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Sfx",
+      "description": "« pop » à l'apparition de chaque numéro (vrai par défaut)"
+     }
+    },
+    "type": "object",
+    "title": "RankPlanPatch"
+   },
+   "RankPlanReq": {
+    "properties": {
+     "theme": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "funny",
+         "rage",
+         "shock",
+         "fail",
+         "emotional",
+         "skill",
+         "story"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Theme"
+     },
+     "creator": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Creator",
+      "description": "seulement les clips de ce créateur"
+     },
+     "n": {
+      "type": "integer",
+      "maximum": 6.0,
+      "minimum": 3.0,
+      "title": "N",
+      "description": "nombre d'entrées",
+      "default": 5
+     },
+     "blind": {
+      "type": "boolean",
+      "title": "Blind",
+      "description": "cases remplies à l'aveugle (le #1 reste en dernier)",
+      "default": false
+     },
+     "long": {
+      "type": "boolean",
+      "title": "Long",
+      "description": "version monétisation 61–75 s (défaut 40–60 s)",
+      "default": false
+     },
+     "gta": {
+      "type": "boolean",
+      "title": "Gta",
+      "default": false
+     }
+    },
+    "type": "object",
+    "title": "RankPlanReq"
+   },
+   "RankReplace": {
+    "properties": {
+     "rank": {
+      "type": "integer",
+      "maximum": 6.0,
+      "minimum": 1.0,
+      "title": "Rank",
+      "description": "rang de l'entrée à remplacer (#1 = 1)"
+     },
+     "reserve": {
+      "type": "integer",
+      "minimum": 1.0,
+      "title": "Reserve",
+      "description": "numéro de la réserve à mettre à la place",
+      "default": 1
+     }
+    },
+    "type": "object",
+    "required": [
+     "rank"
+    ],
+    "title": "RankReplace"
+   },
+   "RecordReq": {
+    "properties": {
+     "url": {
+      "type": "string",
+      "title": "Url",
+      "description": "live YouTube ou chaîne Twitch en direct (twitch.tv/kaicenat)"
+     },
+     "creator": {
+      "type": "string",
+      "title": "Creator"
+     },
+     "gta": {
+      "type": "boolean",
+      "title": "Gta",
+      "default": false
+     },
+     "keep_all": {
+      "type": "boolean",
+      "title": "Keep All",
+      "default": false
+     },
+     "auto_render": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Auto Render",
+      "default": 75
+     },
+     "lang": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Lang"
+     },
+     "subs": {
+      "type": "boolean",
+      "title": "Subs",
+      "default": true
+     },
+     "pub_lang": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Pub Lang"
+     },
+     "p720": {
+      "type": "boolean",
+      "title": "P720",
+      "default": false
+     }
+    },
+    "type": "object",
+    "required": [
+     "url",
+     "creator"
+    ],
+    "title": "RecordReq"
+   },
+   "RenderReq": {
+    "properties": {
+     "only": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "integer"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Only"
+     },
+     "layout": {
+      "type": "string",
+      "title": "Layout",
+      "default": "auto"
+     },
+     "lang": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Lang"
+     },
+     "subs": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Subs"
+     }
+    },
+    "type": "object",
+    "title": "RenderReq"
+   },
+   "SearchAddReq": {
+    "properties": {
+     "query": {
+      "type": "string",
+      "maxLength": 80,
+      "minLength": 2,
+      "title": "Query",
+      "description": "Requête vue dans TikTok Studio, ex. \"prison leonida\""
+     },
+     "days": {
+      "type": "integer",
+      "maximum": 60.0,
+      "minimum": 1.0,
+      "title": "Days",
+      "description": "Durée de vie en jours",
+      "default": 14
+     }
+    },
+    "type": "object",
+    "required": [
+     "query"
+    ],
+    "title": "SearchAddReq"
+   },
+   "SelectReq": {
+    "properties": {
+     "offline": {
+      "type": "boolean",
+      "title": "Offline",
+      "default": false
+     },
+     "pub_lang": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Pub Lang"
+     }
+    },
+    "type": "object",
+    "title": "SelectReq"
+   },
+   "StoryReq": {
+    "properties": {
+     "from": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "From",
+      "description": "début de la partie à raconter (temps de la vidéo, ex. 12:30)"
+     },
+     "to": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "To",
+      "description": "fin de la partie à raconter"
+     },
+     "max": {
+      "type": "number",
+      "maximum": 60.0,
+      "minimum": 30.0,
+      "title": "Max",
+      "description": "durée maximale de la story (s)",
+      "default": 45
+     },
+     "render": {
+      "type": "boolean",
+      "title": "Render",
+      "description": "rendre la story tout de suite",
+      "default": true
+     },
+     "replace": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Replace",
+      "description": "refaire la story n° (clip) au lieu d'en ajouter une"
+     }
+    },
+    "type": "object",
+    "title": "StoryReq"
+   },
+   "TagReq": {
+    "properties": {
+     "force": {
+      "type": "boolean",
+      "title": "Force",
+      "description": "retaguer aussi les clips qui ont déjà un thème",
+      "default": false
+     },
+     "local": {
+      "type": "boolean",
+      "title": "Local",
+      "description": "sans Claude (mots-clés)",
+      "default": false
+     }
+    },
+    "type": "object",
+    "title": "TagReq"
+   },
+   "TrendAddReq": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "maxLength": 60,
+      "minLength": 2,
+      "title": "Name",
+      "description": "Nom exact de la tendance TikTok, ex. \"Furries Mission\""
+     },
+     "keywords": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Keywords",
+      "description": "Mots-clés, ex. [\"furries\", \"furry mission\"]"
+     },
+     "days": {
+      "type": "integer",
+      "maximum": 30.0,
+      "minimum": 1.0,
+      "title": "Days",
+      "description": "Durée de vie en jours (une tendance retombe en ~4 jours)",
+      "default": 7
+     }
+    },
+    "type": "object",
+    "required": [
+     "name"
+    ],
+    "title": "TrendAddReq"
+   },
+   "TrendReq": {
+    "properties": {
+     "days": {
+      "anyOf": [
+       {
+        "type": "number",
+        "maximum": 60.0,
+        "exclusiveMinimum": 0.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Days",
+      "description": "Âge maximum des vidéos, en jours (7 ; 30 pour rank)"
+     },
+     "mode": {
+      "type": "string",
+      "title": "Mode",
+      "description": "channels = créateurs suivis ; gta6 = tout YouTube US sur GTA 6 ; football = vidéos foot US + UK (compte foot) ; rank = vidéos à clipper pour remplir les rankings",
+      "default": "channels"
+     },
+     "theme": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "funny",
+         "rage",
+         "shock",
+         "fail",
+         "emotional",
+         "skill",
+         "story"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Theme",
+      "description": "mode rank : un thème précis (sinon les thèmes qui manquent)"
+     },
+     "creator": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Creator",
+      "description": "mode rank : un créateur précis"
+     },
+     "gta": {
+      "type": "boolean",
+      "title": "Gta",
+      "description": "mode rank : seulement GTA 6",
+      "default": true
+     },
+     "fresh": {
+      "anyOf": [
+       {
+        "type": "number",
+        "maximum": 168.0,
+        "exclusiveMinimum": 0.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Fresh",
+      "description": "mode fresh : nouvelles vidéos GTA 6 des créateurs prioritaires de moins de N heures (24)"
+     }
+    },
+    "type": "object",
+    "title": "TrendReq"
+   },
+   "ValidationError": {
+    "properties": {
+     "loc": {
+      "items": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "integer"
+        }
+       ]
+      },
+      "type": "array",
+      "title": "Location"
+     },
+     "msg": {
+      "type": "string",
+      "title": "Message"
+     },
+     "type": {
+      "type": "string",
+      "title": "Error Type"
+     },
+     "input": {
+      "title": "Input"
+     },
+     "ctx": {
+      "type": "object",
+      "title": "Context"
+     }
+    },
+    "type": "object",
+    "required": [
+     "loc",
+     "msg",
+     "type"
+    ],
+    "title": "ValidationError"
+   },
+   "VersusReq": {
+    "properties": {
+     "clips": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "maxItems": 3,
+      "minItems": 2,
+      "title": "Clips",
+      "description": "2 ou 3 clips RENDUS de créateurs différents : leur `key` de /api/clips (« GTA VI/Kai Cenat/2026-12-01_x#clip03 »)"
+     },
+     "hook": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 50
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Hook",
+      "description": "Hook commun (≤ 6 mots) ; absent = généré"
+     }
+    },
+    "type": "object",
+    "required": [
+     "clips"
+    ],
+    "title": "VersusReq"
+   },
+   "VoiceWriteReq": {
+    "properties": {
+     "only": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "integer"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Only",
+      "description": "numéros de clips (sinon tous les clips validés sans phrase)"
+     },
+     "force": {
+      "type": "boolean",
+      "title": "Force",
+      "description": "réécrire même les phrases existantes",
+      "default": false
+     }
+    },
+    "type": "object",
+    "title": "VoiceWriteReq"
+   }
+  }
+ }
+}

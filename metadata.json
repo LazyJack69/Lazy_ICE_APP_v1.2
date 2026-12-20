@@ -1,0 +1,6 @@
+{
+  "name": "Remix Lazy Ice",
+  "description": "Visualiseur musical de bureau minimaliste avec halo lumineux, lecteur flottant, paroles synchronisées et panneau de réglages.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

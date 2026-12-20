@@ -1,0 +1,255 @@
+@import "tailwindcss";
+
+@layer base {
+  html,
+  body,
+  #root {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background: transparent;
+    overflow: hidden;
+    font-family: "Segoe UI Variable Display", "Segoe UI Variable", Inter, system-ui, -apple-system, sans-serif;
+    color: rgba(255, 255, 255, 0.96);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    user-select: none;
+  }
+
+  html.preview-mode,
+  html.preview-mode body,
+  html.preview-mode #root {
+    background: #030304;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+
+  html.app-mode,
+  html.app-mode body,
+  html.app-mode #root {
+    background: #030304;
+    overflow: hidden;
+  }
+}
+
+.lazyice-glass {
+  backdrop-filter: blur(28px) saturate(160%);
+  -webkit-backdrop-filter: blur(28px) saturate(160%);
+  background-color: rgba(20, 20, 24, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 24px 60px rgba(0, 0, 0, 0.55),
+    0 6px 20px rgba(0, 0, 0, 0.35);
+  border-radius: 22px;
+}
+
+.app-drag {
+  -webkit-app-region: drag;
+}
+
+.app-no-drag {
+  -webkit-app-region: no-drag;
+}
+
+@keyframes lazyice-marquee {
+  0%, 15% {
+    transform: translateX(0%);
+  }
+  75%, 90% {
+    transform: translateX(var(--marquee-offset, -30%));
+  }
+  100% {
+    transform: translateX(0%);
+  }
+}
+
+.player-title-marquee:hover .player-title-inner {
+  animation: lazyice-marquee 7s ease-in-out infinite;
+}
+
+@keyframes lazyice-dot-pulse {
+  0%, 80%, 100% {
+    opacity: 0.25;
+    transform: scale(0.85);
+  }
+  40% {
+    opacity: 0.95;
+    transform: scale(1.1);
+  }
+}
+
+.lazyice-dot-1 {
+  animation: lazyice-dot-pulse 1.5s ease-in-out infinite;
+  animation-delay: 0ms;
+}
+
+.lazyice-dot-2 {
+  animation: lazyice-dot-pulse 1.5s ease-in-out infinite;
+  animation-delay: 220ms;
+}
+
+.lazyice-dot-3 {
+  animation: lazyice-dot-pulse 1.5s ease-in-out infinite;
+  animation-delay: 440ms;
+}
+
+@keyframes fadeSlideIn {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes lazyice-fade-in {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes lyricsRise {
+  0% {
+    opacity: 0.45;
+    transform: translateY(16px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes lazyice-ambient-drift {
+  0% {
+    transform: scale(1.16) translate3d(-2%, -1.5%, 0);
+  }
+  50% {
+    transform: scale(1.26) translate3d(2%, 1.5%, 0);
+  }
+  100% {
+    transform: scale(1.16) translate3d(-2%, -1.5%, 0);
+  }
+}
+
+.lazyice-ambient-motion {
+  animation: lazyice-ambient-drift 60s ease-in-out infinite;
+  will-change: transform;
+}
+
+@keyframes lazyice-ambient-fade-out {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.lazyice-ambient-fade-out {
+  animation: lazyice-ambient-fade-out 900ms ease-out forwards;
+  will-change: opacity;
+}
+
+@keyframes lazyice-app-bg-fade-out {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes lazyice-cover-arrive {
+  0% {
+    opacity: 0;
+    transform: translate3d(72px, 0, -140px) rotateY(-28deg) scale(0.84);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotateY(0deg) scale(1);
+  }
+}
+
+.lazyice-cover-arrive {
+  animation: lazyice-cover-arrive 600ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes lazyice-cover-ghost-out {
+  0% {
+    opacity: 0.9;
+    transform: translate3d(0, 0, 0) rotateY(0deg) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-110px, 0, -160px) rotateY(46deg) scale(0.76);
+  }
+}
+
+.lazyice-cover-exit {
+  animation: lazyice-cover-ghost-out 600ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes lazyice-cover-bounce {
+  0% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(0.92);
+  }
+  70% {
+    transform: scale(1.04);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.lazyice-cover-bounce {
+  animation: lazyice-cover-bounce 420ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes lazyice-shimmer {
+  0% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 0.65;
+  }
+  100% {
+    opacity: 0.25;
+  }
+}
+
+.lazyice-shimmer-1 {
+  animation: lazyice-shimmer 1.8s ease-in-out infinite;
+  animation-delay: 0ms;
+}
+
+.lazyice-shimmer-2 {
+  animation: lazyice-shimmer 1.8s ease-in-out infinite;
+  animation-delay: 240ms;
+}
+
+.lazyice-shimmer-3 {
+  animation: lazyice-shimmer 1.8s ease-in-out infinite;
+  animation-delay: 480ms;
+}
+
+/* Custom subtle scrollbar for unsynced lyrics / settings overflow */
+.lazyice-scroll::-webkit-scrollbar {
+  width: 4px;
+}
+.lazyice-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.lazyice-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 9999px;
+}
