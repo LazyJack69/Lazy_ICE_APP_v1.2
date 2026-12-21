@@ -126,6 +126,22 @@ const APP_PLAYER_SIZES: { value: 'small' | 'medium' | 'large'; label: string }[]
   { value: 'large', label: 'Grand' },
 ];
 
+const LOGO_COLOR_SWATCHES: {
+  id: string;
+  label: string;
+  value: null | 'artwork' | string;
+  hex?: string;
+}[] = [
+  { id: 'original', label: "Bleu d'origine", value: null, hex: '#1F4FE0' },
+  { id: 'artwork', label: 'Pochette', value: 'artwork' },
+  { id: 'red', label: 'Rouge', value: '#FF2D55', hex: '#FF2D55' },
+  { id: 'gold', label: 'Or', value: '#FFC82E', hex: '#FFC82E' },
+  { id: 'pink', label: 'Rose', value: '#FF6BD6', hex: '#FF6BD6' },
+  { id: 'green', label: 'Vert', value: '#2EE68A', hex: '#2EE68A' },
+  { id: 'purple', label: 'Violet', value: '#8B5CF6', hex: '#8B5CF6' },
+  { id: 'white', label: 'Blanc', value: '#FFFFFF', hex: '#FFFFFF' },
+];
+
 const LYRICS_SIZES: { value: LyricsSize; label: string }[] = [
   { value: 'small', label: 'Petite' },
   { value: 'medium', label: 'Moyenne' },
@@ -921,6 +937,130 @@ export const Settings: React.FC<{
             <div key={activeTab} className="space-y-3.5 animate-[lazyice-fade-in_200ms_ease-out]">
               {activeTab === 'general' && (
                 <>
+                  {/* Section Logo */}
+                  <section>
+                    <h2 className="mb-2 text-[11px] font-normal uppercase tracking-[0.12em] text-white/45">
+                      Logo
+                    </h2>
+                    {(() => {
+                      const currentLogoColor = settings.logo?.color ?? null;
+                      const presetValues = new Set(
+                        LOGO_COLOR_SWATCHES.filter((s) => typeof s.value === 'string' && s.value !== 'artwork').map(
+                          (s) => (s.value as string).toUpperCase()
+                        )
+                      );
+                      const isCustomLogoColor =
+                        typeof currentLogoColor === 'string' &&
+                        currentLogoColor !== 'artwork' &&
+                        !presetValues.has(currentLogoColor.toUpperCase());
+                      const customSwatchColor = isCustomLogoColor
+                        ? currentLogoColor.toUpperCase()
+                        : '#7FD3FF';
+                      const artworkSwatchGradient =
+                        track && palette.length >= 2
+                          ? `linear-gradient(135deg, ${palette[0]} 0%, ${palette[1]} 55%, ${palette[2] ?? palette[0]} 100%)`
+                          : 'linear-gradient(135deg, #FF2D55 0%, #FFC82E 36%, #2EE68A 68%, #7FD3FF 100%)';
+
+                      const setLogoColor = (nextColor: null | 'artwork' | string) => {
+                        updateSettings((prev) => ({
+                          ...prev,
+                          logo: {
+                            ...prev.logo,
+                            color: nextColor,
+                          },
+                        }));
+                      };
+
+                      return (
+                        <div className="space-y-2.5">
+                          <div className="flex items-center gap-3.5">
+                            <div className="shrink-0">
+                              <Logo size={72} />
+                            </div>
+                            <div
+                              role="group"
+                              aria-label="Couleur du logo"
+                              className="flex flex-wrap items-center gap-2"
+                            >
+                              {LOGO_COLOR_SWATCHES.map((swatch) => {
+                                const selected =
+                                  swatch.value === null
+                                    ? currentLogoColor === null
+                                    : swatch.value === 'artwork'
+                                      ? currentLogoColor === 'artwork'
+                                      : typeof currentLogoColor === 'string' &&
+                                        currentLogoColor.toUpperCase() ===
+                                          swatch.value.toUpperCase();
+                                return (
+                                  <button
+                                    key={swatch.id}
+                                    type="button"
+                                    title={swatch.label}
+                                    aria-label={swatch.label}
+                                    aria-pressed={selected}
+                                    onClick={() => setLogoColor(swatch.value)}
+                                    className={`h-[28px] w-[28px] shrink-0 cursor-pointer rounded-full transition-transform duration-200 hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 ${
+                                      selected
+                                        ? 'ring-2 ring-white ring-offset-2 ring-offset-[#141418]'
+                                        : 'border border-white/20'
+                                    }`}
+                                    style={
+                                      swatch.value === 'artwork'
+                                        ? { background: artworkSwatchGradient }
+                                        : { backgroundColor: swatch.hex }
+                                    }
+                                  />
+                                );
+                              })}
+
+                              <label
+                                title={
+                                  isCustomLogoColor
+                                    ? `Couleur personnalisée (${customSwatchColor})`
+                                    : 'Couleur personnalisée'
+                                }
+                                aria-label="Couleur personnalisée"
+                                className={`relative flex h-[28px] w-[28px] shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-full transition-transform duration-200 hover:scale-105 focus-within:ring-2 focus-within:ring-white/60 ${
+                                  isCustomLogoColor
+                                    ? 'ring-2 ring-white ring-offset-2 ring-offset-[#141418]'
+                                    : 'border border-white/25 bg-white/[0.08] text-white/80 hover:bg-white/[0.14] hover:text-white'
+                                }`}
+                                style={
+                                  isCustomLogoColor
+                                    ? { backgroundColor: customSwatchColor }
+                                    : undefined
+                                }
+                              >
+                                {!isCustomLogoColor && (
+                                  <span
+                                    aria-hidden="true"
+                                    className="pointer-events-none text-[16px] font-light leading-none"
+                                  >
+                                    +
+                                  </span>
+                                )}
+                                <input
+                                  type="color"
+                                  value={customSwatchColor}
+                                  aria-label="Choisir une couleur personnalisée"
+                                  onChange={(e) => setLogoColor(e.target.value.toUpperCase())}
+                                  className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                                />
+                              </label>
+                            </div>
+                          </div>
+
+                          <p className="text-[12px] leading-snug text-white/55">
+                            La couleur des lettres « LAZY » et de l&apos;étoile. L&apos;icône du
+                            programme garde le bleu d&apos;origine.
+                          </p>
+                        </div>
+                      );
+                    })()}
+                  </section>
+
+                  <div className="h-px bg-white/[0.07]" />
+
                   {/* Section Mode */}
                   <section>
                     <h2 className="mb-1.5 text-[11px] font-normal uppercase tracking-[0.12em] text-white/45">

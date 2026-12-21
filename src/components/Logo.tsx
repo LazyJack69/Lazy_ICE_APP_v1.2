@@ -1,11 +1,18 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import { useEngine } from '../engine/EngineProvider';
+import { getDominantColor } from '../utils/color';
+
+export const BRAND_LOGO_URL = 'http://127.0.0.1:47800/brand/logo.png';
+export const BRAND_LOGO_BASE_URL = 'http://127.0.0.1:47800/brand/logo-base.png';
+export const BRAND_LOGO_MASK_URL = 'http://127.0.0.1:47800/brand/logo-mask.png';
+export const ORIGINAL_LOGO_BLUE = '#1F4FE0';
 
 type LogoProps = {
   size?: number;
   className?: string;
 };
 
-export const Logo: React.FC<LogoProps> = ({ size = 28, className = '' }) => {
+const FallbackLogoSvg: React.FC<LogoProps> = ({ size = 28, className = '' }) => {
   const uid = React.useId().replace(/:/g, '');
   return (
     <svg
@@ -76,5 +83,100 @@ export const Logo: React.FC<LogoProps> = ({ size = 28, className = '' }) => {
         strokeLinecap="round"
       />
     </svg>
+  );
+};
+
+export const Logo: React.FC<LogoProps> = ({ size = 28, className = '' }) => {
+  const { settings, palette, track, activeSource } = useEngine();
+  const logoColor = settings.logo?.color ?? null;
+
+  const [originalFailed, setOriginalFailed] = useState(false);
+  const [tintedFailed, setTintedFailed] = useState(false);
+
+  // Retry loading engine brand images when the real engine connects
+  useEffect(() => {
+    if (activeSource === 'real') {
+      setOriginalFailed(false);
+      setTintedFailed(false);
+    }
+  }, [activeSource]);
+
+  const useOriginal = logoColor === null;
+  const failed = useOriginal ? originalFailed : tintedFailed;
+
+  if (failed) {
+    return <FallbackLogoSvg size={size} className={className} />;
+  }
+
+  const boxShadow = size >= 48 ? '0 6px 18px rgba(0, 0, 0, 0.35)' : undefined;
+
+  if (useOriginal) {
+    return (
+      <img
+        src={BRAND_LOGO_URL}
+        alt=""
+        width={size}
+        height={size}
+        draggable={false}
+        aria-hidden="true"
+        onError={() => setOriginalFailed(true)}
+        className={`block shrink-0 select-none object-cover ${className}`}
+        style={{
+          width: `${size}px`,
+          height: `${size}px`,
+          borderRadius: '22%',
+          boxShadow,
+        }}
+      />
+    );
+  }
+
+  const hasPalette = Boolean(track) || !settings.colors.useArtwork;
+  const resolvedColor =
+    logoColor === 'artwork'
+      ? hasPalette
+        ? getDominantColor(palette, ORIGINAL_LOGO_BLUE)
+        : ORIGINAL_LOGO_BLUE
+      : logoColor;
+
+  return (
+    <div
+      aria-hidden="true"
+      className={`relative shrink-0 select-none overflow-hidden ${className}`}
+      style={{
+        width: `${size}px`,
+        height: `${size}px`,
+        borderRadius: '22%',
+        isolation: 'isolate',
+        boxShadow,
+      }}
+    >
+      <img
+        src={BRAND_LOGO_BASE_URL}
+        alt=""
+        width={size}
+        height={size}
+        draggable={false}
+        onError={() => setTintedFailed(true)}
+        className="block h-full w-full select-none object-cover"
+      />
+      <div
+        aria-hidden="true"
+        style={{
+          position: 'absolute',
+          inset: 0,
+          backgroundColor: resolvedColor,
+          maskImage: `url(${BRAND_LOGO_MASK_URL})`,
+          WebkitMaskImage: `url(${BRAND_LOGO_MASK_URL})`,
+          maskSize: '100% 100%',
+          WebkitMaskSize: '100% 100%',
+          maskRepeat: 'no-repeat',
+          WebkitMaskRepeat: 'no-repeat',
+          mixBlendMode: 'multiply',
+          transition: 'background-color 400ms ease-out',
+          pointerEvents: 'none',
+        }}
+      />
+    </div>
   );
 };

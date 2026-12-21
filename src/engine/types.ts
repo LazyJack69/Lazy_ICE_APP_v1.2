@@ -78,6 +78,11 @@ export type VideoSettings = {
   [key: string]: unknown;
 };
 
+export type LogoSettings = {
+  color: null | 'artwork' | string;
+  [key: string]: unknown;
+};
+
 export type ColorsSettings = {
   useArtwork: boolean;
   primary: string;
@@ -257,6 +262,7 @@ export type Settings = {
   colors: ColorsSettings;
   source: 'auto' | 'spotify' | 'browser' | string;
   video: VideoSettings;
+  logo: LogoSettings;
   [key: string]: unknown;
 };
 

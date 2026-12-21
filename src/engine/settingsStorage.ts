@@ -121,6 +121,9 @@ export const DEFAULT_SETTINGS: Settings = {
     enabled: false,
     artistFallback: true,
   },
+  logo: {
+    color: null,
+  },
 };
 
 function clampNumber(value: unknown, fallback: number, min = 0, max = 100): number {
@@ -403,6 +406,22 @@ function sanitizeNullableHexColor(value: unknown, fallback: string | null): stri
   return fallback;
 }
 
+function sanitizeLogoColor(value: unknown): null | 'artwork' | string {
+  if (value === null || value === undefined) {
+    return null;
+  }
+  if (value === 'artwork') {
+    return 'artwork';
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (HEX_COLOR_RE.test(trimmed)) {
+      return trimmed.toUpperCase();
+    }
+  }
+  return null;
+}
+
 function sanitizeSource(value: unknown, fallback: string): string {
   if (typeof value === 'string') {
     const trimmed = value.trim();
@@ -435,6 +454,9 @@ export function normalizeSettingsWithMigration(input: unknown): {
   ) as Record<string, unknown>;
   const videoRaw = (
     typeof raw.video === 'object' && raw.video !== null ? raw.video : {}
+  ) as Record<string, unknown>;
+  const logoRaw = (
+    typeof raw.logo === 'object' && raw.logo !== null ? raw.logo : {}
   ) as Record<string, unknown>;
 
   const rawVer =
@@ -639,6 +661,10 @@ export function normalizeSettingsWithMigration(input: unknown): {
         typeof videoRaw.artistFallback === 'boolean'
           ? videoRaw.artistFallback
           : DEFAULT_SETTINGS.video.artistFallback,
+    },
+    logo: {
+      ...logoRaw,
+      color: sanitizeLogoColor(logoRaw.color),
     },
   };
 
