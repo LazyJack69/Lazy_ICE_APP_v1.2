@@ -389,10 +389,12 @@ export class MockEngine {
   private pendingPaletteTimer: number | null = null;
   private pendingSourcesTimer: number | null = null;
   private pendingVideoTimer: number | null = null;
+  private spotifyLoginTimer: number | null = null;
   private coverCache = new Map<string, string>();
   private avatarDataUrl = '';
   private settings: Settings = DEFAULT_SETTINGS;
-  private youtubeConfigured = false;
+  private youtubeConfigured = true;
+  private youtubeBuiltIn = true;
   private youtubeError: string | null = null;
   private lyricsOffsets = new Map<string, number>();
   private pickedLyrics = new Map<
@@ -403,6 +405,7 @@ export class MockEngine {
   // Spotify simulated state
   private spotifyConnected = true;
   private spotifyConfigured = true;
+  private spotifyBuiltInApp = true;
   private shuffle = false;
   private repeat: RepeatMode = 'off';
   private likedSet = new Set<string>(['spotify:track:demo_horizon', 'spotify:track:demo_velours']);
@@ -477,9 +480,18 @@ export class MockEngine {
       window.clearTimeout(this.pendingVideoTimer);
       this.pendingVideoTimer = null;
     }
+    this.clearSpotifyLoginTimer();
+  }
+
+  private clearSpotifyLoginTimer(): void {
+    if (this.spotifyLoginTimer !== null) {
+      window.clearTimeout(this.spotifyLoginTimer);
+      this.spotifyLoginTimer = null;
+    }
   }
 
   public setSpotifyConnected(connected: boolean): void {
+    this.clearSpotifyLoginTimer();
     this.spotifyConnected = connected;
     if (connected) {
       this.spotifyConfigured = true;
@@ -515,13 +527,19 @@ export class MockEngine {
         break;
       case 'spotify':
         if (msg.action === 'login') {
-          this.spotifyConfigured = true;
-          this.spotifyConnected = true;
-          this.emitSpotifyAuth();
-          this.emitPlayback();
-          this.emitQueue();
-          this.emitArtistAlbums();
+          this.clearSpotifyLoginTimer();
+          this.spotifyLoginTimer = window.setTimeout(() => {
+            this.spotifyLoginTimer = null;
+            if (!this.running) return;
+            this.spotifyConfigured = true;
+            this.spotifyConnected = true;
+            this.emitSpotifyAuth();
+            this.emitPlayback();
+            this.emitQueue();
+            this.emitArtistAlbums();
+          }, 2000);
         } else if (msg.action === 'logout') {
+          this.clearSpotifyLoginTimer();
           this.spotifyConnected = false;
           this.emitSpotifyAuth();
           this.onMessage({ type: 'queue', items: [], current: null });
@@ -557,11 +575,13 @@ export class MockEngine {
       case 'youtube':
         if (msg.action === 'setKey') {
           this.youtubeConfigured = true;
+          this.youtubeBuiltIn = false;
           this.youtubeError = null;
           this.emitYoutubeStatus();
           this.emitVideo();
         } else if (msg.action === 'clearKey') {
-          this.youtubeConfigured = false;
+          this.youtubeConfigured = true;
+          this.youtubeBuiltIn = true;
           this.youtubeError = null;
           this.emitYoutubeStatus();
           this.emitVideo();
@@ -832,6 +852,7 @@ export class MockEngine {
     this.onMessage({
       type: 'youtubeStatus',
       configured: this.youtubeConfigured,
+      builtIn: this.youtubeBuiltIn,
       error: this.youtubeError,
     });
   }
@@ -985,6 +1006,7 @@ export class MockEngine {
       userImage: this.spotifyConnected ? this.getAvatar() : null,
       premium: this.spotifyConnected ? true : null,
       configured: this.spotifyConfigured,
+      builtInApp: this.spotifyBuiltInApp,
       redirectUri: 'http://127.0.0.1:47801/callback',
       error: null,
     });

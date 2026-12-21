@@ -160,6 +160,7 @@ export type PowerInfo = {
 export type SpotifyErrorCode =
   | 'not_connected'
   | 'not_configured'
+  | 'not_allowed'
   | 'no_device'
   | 'premium_required'
   | 'rate_limited'
@@ -385,6 +386,7 @@ export type SpotifyAuthMessage = {
   userImage: string | null;
   premium: boolean | null;
   configured: boolean;
+  builtInApp?: boolean;
   redirectUri: string | null;
   error: string | null;
 };
@@ -480,6 +482,7 @@ export type SourcesMessage = {
 export type YoutubeStatusMessage = {
   type: 'youtubeStatus';
   configured: boolean;
+  builtIn?: boolean;
   error: string | null;
 };
 
@@ -667,6 +670,7 @@ export type SpotifyAuthState = {
   userImage: string | null;
   premium: boolean | null;
   configured: boolean;
+  builtInApp: boolean;
   redirectUri: string | null;
   error: string | null;
 };
@@ -698,6 +702,7 @@ export type SourcesState = {
 
 export type YoutubeStatusState = {
   configured: boolean;
+  builtIn: boolean;
   error: string | null;
 };
 

@@ -74,6 +74,7 @@ type EngineContextValue = {
   statusDisplay: EngineStatusDisplay;
   // Spotify Premium state
   spotifyAuth: SpotifyAuthState;
+  spotifyErrorEvent: { message: string; code: string | null; seq: number } | null;
   playback: SpotifyPlaybackState;
   queue: SpotifyQueueState;
   artistAlbums: SpotifyArtistAlbumsState | null;
@@ -161,6 +162,7 @@ const DEFAULT_SPOTIFY_AUTH: SpotifyAuthState = {
   userImage: null,
   premium: null,
   configured: false,
+  builtInApp: false,
   redirectUri: null,
   error: null,
 };
@@ -186,6 +188,7 @@ const DEFAULT_SOURCES: SourcesState = {
 
 const DEFAULT_YOUTUBE_STATUS: YoutubeStatusState = {
   configured: false,
+  builtIn: false,
   error: null,
 };
 
@@ -258,6 +261,11 @@ export const EngineProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Spotify Premium states
   const [spotifyAuth, setSpotifyAuth] = useState<SpotifyAuthState>(DEFAULT_SPOTIFY_AUTH);
+  const [spotifyErrorEvent, setSpotifyErrorEvent] = useState<{
+    message: string;
+    code: string | null;
+    seq: number;
+  } | null>(null);
   const [playback, setPlayback] = useState<SpotifyPlaybackState>(DEFAULT_PLAYBACK);
   const [queue, setQueue] = useState<SpotifyQueueState>(DEFAULT_QUEUE);
   const [artistAlbums, setArtistAlbums] = useState<SpotifyArtistAlbumsState | null>(null);
@@ -307,6 +315,8 @@ export const EngineProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const activeLyricsSearchReqIdRef = useRef<string | null>(null);
   const activeDevicesReqIdRef = useRef<string | null>(null);
   const activeTransferReqIdRef = useRef<string | null>(null);
+  const activeLoginReqIdRef = useRef<string | null>(null);
+  const spotifyErrorSeqRef = useRef<number>(0);
   const lastSpotifyReqAtRef = useRef<Map<string, number>>(new Map());
   const toastTimersRef = useRef<Map<string, number>>(new Map());
 
@@ -535,9 +545,22 @@ export const EngineProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             userImage: msg.userImage,
             premium: msg.premium,
             configured: msg.configured,
+            builtInApp: Boolean(msg.builtInApp),
             redirectUri: msg.redirectUri,
             error: msg.error,
           });
+          if (msg.connected) {
+            activeLoginReqIdRef.current = null;
+            setSpotifyErrorEvent(null);
+          } else if (msg.error) {
+            activeLoginReqIdRef.current = null;
+            spotifyErrorSeqRef.current += 1;
+            setSpotifyErrorEvent({
+              message: msg.error,
+              code: null,
+              seq: spotifyErrorSeqRef.current,
+            });
+          }
           if (!msg.connected) {
             activePlaylistsReqIdRef.current = null;
             setPlaylists([]);
@@ -700,6 +723,7 @@ export const EngineProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         case 'youtubeStatus': {
           setYoutubeStatus({
             configured: msg.configured,
+            builtIn: Boolean(msg.builtIn),
             error: msg.error,
           });
           setYoutubeSaving(false);
@@ -812,6 +836,19 @@ export const EngineProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           if (msg.action === 'setKey') {
             setYoutubeSaving(false);
           }
+          if (
+            msg.code === 'not_allowed' ||
+            msg.action === 'login' ||
+            (msg.requestId && msg.requestId === activeLoginReqIdRef.current)
+          ) {
+            activeLoginReqIdRef.current = null;
+            spotifyErrorSeqRef.current += 1;
+            setSpotifyErrorEvent({
+              message: msg.message,
+              code: msg.code ?? null,
+              seq: spotifyErrorSeqRef.current,
+            });
+          }
           break;
         }
       }
@@ -919,7 +956,9 @@ export const EngineProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         setLyricsResults(null);
         setLyricsSearchLoading(false);
         setLyricsSearchError(null);
+        activeLoginReqIdRef.current = null;
         setSpotifyAuth(DEFAULT_SPOTIFY_AUTH);
+        setSpotifyErrorEvent(null);
         setPlayback(DEFAULT_PLAYBACK);
         setQueue(DEFAULT_QUEUE);
         setArtistAlbums(null);
@@ -985,16 +1024,21 @@ export const EngineProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const spotifyLogin = useCallback(
     (clientId?: string) => {
       const trimmed = clientId?.trim();
+      const requestId = nextRequestId('login');
+      activeLoginReqIdRef.current = requestId;
+      setSpotifyErrorEvent(null);
       sendMessage(
         trimmed
-          ? { type: 'spotify', action: 'login', clientId: trimmed, requestId: nextRequestId('login') }
-          : { type: 'spotify', action: 'login', requestId: nextRequestId('login') }
+          ? { type: 'spotify', action: 'login', clientId: trimmed, requestId }
+          : { type: 'spotify', action: 'login', requestId }
       );
     },
     [sendMessage]
   );
 
   const spotifyLogout = useCallback(() => {
+    activeLoginReqIdRef.current = null;
+    setSpotifyErrorEvent(null);
     sendMessage({ type: 'spotify', action: 'logout', requestId: nextRequestId('logout') });
   }, [sendMessage]);
 
@@ -1393,6 +1437,7 @@ export const EngineProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       wsStatus,
       statusDisplay,
       spotifyAuth,
+      spotifyErrorEvent,
       playback,
       queue,
       artistAlbums,
@@ -1479,6 +1524,7 @@ export const EngineProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       wsStatus,
       statusDisplay,
       spotifyAuth,
+      spotifyErrorEvent,
       playback,
       queue,
       artistAlbums,

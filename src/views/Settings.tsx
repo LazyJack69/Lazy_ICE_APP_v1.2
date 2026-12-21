@@ -413,6 +413,7 @@ export const Settings: React.FC<{
     settings,
     statusDisplay,
     spotifyAuth,
+    spotifyErrorEvent,
     sources,
     youtubeStatus,
     youtubeSaving,
@@ -463,10 +464,15 @@ export const Settings: React.FC<{
   const [avatarFailed, setAvatarFailed] = useState(false);
   const [clientId, setClientId] = useState<string>(() => loadSpotifyClientId());
   const [editingClientId, setEditingClientId] = useState<boolean>(false);
+  const [spotifyWaiting, setSpotifyWaiting] = useState<boolean>(false);
+  const [spotifyLoginAttempted, setSpotifyLoginAttempted] = useState<boolean>(false);
   const [copied, setCopied] = useState<boolean>(false);
   const [displays, setDisplays] = useState<DisplayInfo[]>([]);
   const [youtubeKeyInput, setYoutubeKeyInput] = useState<string>('');
   const [showYoutubeHelp, setShowYoutubeHelp] = useState<boolean>(false);
+  const [useCustomYoutubeKey, setUseCustomYoutubeKey] = useState<boolean>(false);
+  const spotifyWaitTimerRef = useRef<number | null>(null);
+  const spotifyWaitStartErrorSeqRef = useRef<number>(0);
   const [activeTab, setActiveTab] = useState<SettingsTab>(() => loadSettingsTab());
   const [highlightedSection, setHighlightedSection] = useState<SettingsSectionId | null>(null);
   const installedLyricsFonts = useInstalledLyricsFonts();
@@ -638,8 +644,11 @@ export const Settings: React.FC<{
     if (youtubeStatus.configured) {
       setYoutubeKeyInput('');
       setShowYoutubeHelp(false);
+      if (!youtubeStatus.builtIn) {
+        setUseCustomYoutubeKey(false);
+      }
     }
-  }, [youtubeStatus.configured]);
+  }, [youtubeStatus.configured, youtubeStatus.builtIn]);
 
   const setAppBackground = useCallback(
     (nextBg: AppBackground) => {
@@ -764,11 +773,34 @@ export const Settings: React.FC<{
     setAvatarFailed(false);
   }, [spotifyAuth.userImage]);
 
+  const clearSpotifyWaitTimer = useCallback(() => {
+    if (spotifyWaitTimerRef.current !== null) {
+      window.clearTimeout(spotifyWaitTimerRef.current);
+      spotifyWaitTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => clearSpotifyWaitTimer, [clearSpotifyWaitTimer]);
+
   useEffect(() => {
     if (spotifyAuth.connected) {
+      clearSpotifyWaitTimer();
+      setSpotifyWaiting(false);
+      setSpotifyLoginAttempted(false);
       setEditingClientId(false);
     }
-  }, [spotifyAuth.connected]);
+  }, [spotifyAuth.connected, clearSpotifyWaitTimer]);
+
+  useEffect(() => {
+    if (
+      spotifyWaiting &&
+      spotifyErrorEvent &&
+      spotifyErrorEvent.seq > spotifyWaitStartErrorSeqRef.current
+    ) {
+      clearSpotifyWaitTimer();
+      setSpotifyWaiting(false);
+    }
+  }, [spotifyWaiting, spotifyErrorEvent, clearSpotifyWaitTimer]);
 
   const handleCopyRedirect = () => {
     const uri = spotifyAuth.redirectUri ?? 'http://127.0.0.1:47801/callback';
@@ -779,9 +811,29 @@ export const Settings: React.FC<{
     window.setTimeout(() => setCopied(false), 1800);
   };
 
+  const handleCancelSpotifyWait = () => {
+    clearSpotifyWaitTimer();
+    setSpotifyWaiting(false);
+  };
+
   const handleConnectSpotify = () => {
+    if (spotifyWaiting) return;
+    setSpotifyLoginAttempted(true);
+    spotifyWaitStartErrorSeqRef.current = spotifyErrorEvent?.seq ?? 0;
+    setSpotifyWaiting(true);
+    clearSpotifyWaitTimer();
+    spotifyWaitTimerRef.current = window.setTimeout(() => {
+      spotifyWaitTimerRef.current = null;
+      setSpotifyWaiting(false);
+    }, 3 * 60 * 1000);
+
     const trimmed = clientId.trim();
-    if (trimmed) {
+    if (showClientIdForm && trimmed) {
+      saveSpotifyClientId(trimmed);
+      spotifyLogin(trimmed);
+    } else if (spotifyAuth.configured) {
+      spotifyLogin();
+    } else if (trimmed) {
       saveSpotifyClientId(trimmed);
       spotifyLogin(trimmed);
     } else {
@@ -1294,10 +1346,132 @@ export const Settings: React.FC<{
                         </div>
 
                         <div className="flex items-center gap-2">
+                          {spotifyWaiting ? (
+                            <>
+                              <button
+                                type="button"
+                                disabled
+                                className="inline-flex flex-1 items-center justify-center gap-2 rounded-[10px] border border-white/12 bg-white/[0.06] px-3 py-1.5 text-[12px] font-medium text-white/85"
+                              >
+                                <span
+                                  aria-hidden="true"
+                                  className="h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-white/25 border-t-white"
+                                />
+                                <span className="truncate">En attente du navigateur…</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={handleCancelSpotifyWait}
+                                className="shrink-0 cursor-pointer rounded-[9px] px-2 py-1.5 text-[11.5px] text-white/60 underline-offset-2 transition-colors hover:text-white hover:underline"
+                              >
+                                Annuler
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                onClick={handleConnectSpotify}
+                                className="flex-1 cursor-pointer rounded-[10px] px-3 py-1.5 text-[12.5px] font-semibold text-[#050608] transition-all hover:opacity-95 active:scale-[0.98]"
+                                style={{
+                                  backgroundColor: accentColor,
+                                  boxShadow: `0 2px 12px ${hexWithAlpha(accentColor, 0.35)}`,
+                                }}
+                              >
+                                Se connecter à Spotify
+                              </button>
+                              {spotifyAuth.configured && (
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingClientId(false)}
+                                  className="cursor-pointer rounded-[9px] px-2 py-1.5 text-[11.5px] text-white/55 hover:text-white"
+                                >
+                                  Annuler
+                                </button>
+                              )}
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    ) : spotifyAuth.builtInApp ? (
+                      <div className="space-y-2">
+                        {spotifyWaiting ? (
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              disabled
+                              className="inline-flex flex-1 items-center justify-center gap-2 rounded-[10px] border border-white/12 bg-white/[0.06] px-3 py-2 text-[12px] font-medium text-white/85"
+                            >
+                              <span
+                                aria-hidden="true"
+                                className="h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-white/25 border-t-white"
+                              />
+                              <span className="truncate">En attente du navigateur…</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={handleCancelSpotifyWait}
+                              className="shrink-0 cursor-pointer px-1.5 py-1 text-[11.5px] text-white/60 underline-offset-2 transition-colors hover:text-white hover:underline"
+                            >
+                              Annuler
+                            </button>
+                          </div>
+                        ) : (
                           <button
                             type="button"
                             onClick={handleConnectSpotify}
-                            className="flex-1 cursor-pointer rounded-[10px] px-3 py-1.5 text-[12.5px] font-semibold text-[#050608] transition-all hover:opacity-95 active:scale-[0.98]"
+                            className="w-full cursor-pointer rounded-[10px] px-3 py-2 text-[12.5px] font-semibold text-[#050608] transition-all hover:opacity-95 active:scale-[0.98]"
+                            style={{
+                              backgroundColor: '#1DB954',
+                              boxShadow: '0 2px 12px rgba(29, 185, 84, 0.32)',
+                            }}
+                          >
+                            Se connecter à Spotify
+                          </button>
+                        )}
+                        <p className="text-[11.5px] leading-snug text-white/55">
+                          Ouvre Spotify dans ton navigateur pour autoriser Lazy Ice.
+                        </p>
+                        <div className="flex items-center justify-center gap-1.5 pt-0.5 text-[12px] text-white/50">
+                          <span>Options avancées</span>
+                          <span aria-hidden="true">·</span>
+                          <button
+                            type="button"
+                            onClick={() => setEditingClientId(true)}
+                            className="cursor-pointer text-[12px] text-white/50 underline-offset-2 transition-colors hover:text-white/85 hover:underline"
+                          >
+                            Changer de Client ID
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="space-y-2">
+                        {spotifyWaiting ? (
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              disabled
+                              className="inline-flex flex-1 items-center justify-center gap-2 rounded-[10px] border border-white/12 bg-white/[0.06] px-3 py-2 text-[12px] font-medium text-white/85"
+                            >
+                              <span
+                                aria-hidden="true"
+                                className="h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-white/25 border-t-white"
+                              />
+                              <span className="truncate">En attente du navigateur…</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={handleCancelSpotifyWait}
+                              className="shrink-0 cursor-pointer px-1.5 py-1 text-[11.5px] text-white/60 underline-offset-2 transition-colors hover:text-white hover:underline"
+                            >
+                              Annuler
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={handleConnectSpotify}
+                            className="w-full cursor-pointer rounded-[10px] px-3 py-2 text-[12.5px] font-semibold text-[#050608] transition-all hover:opacity-95 active:scale-[0.98]"
                             style={{
                               backgroundColor: accentColor,
                               boxShadow: `0 2px 12px ${hexWithAlpha(accentColor, 0.35)}`,
@@ -1305,30 +1479,7 @@ export const Settings: React.FC<{
                           >
                             Se connecter à Spotify
                           </button>
-                          {spotifyAuth.configured && (
-                            <button
-                              type="button"
-                              onClick={() => setEditingClientId(false)}
-                              className="cursor-pointer rounded-[9px] px-2 py-1.5 text-[11.5px] text-white/55 hover:text-white"
-                            >
-                              Annuler
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="space-y-2">
-                        <button
-                          type="button"
-                          onClick={handleConnectSpotify}
-                          className="w-full cursor-pointer rounded-[10px] px-3 py-2 text-[12.5px] font-semibold text-[#050608] transition-all hover:opacity-95 active:scale-[0.98]"
-                          style={{
-                            backgroundColor: accentColor,
-                            boxShadow: `0 2px 12px ${hexWithAlpha(accentColor, 0.35)}`,
-                          }}
-                        >
-                          Se connecter à Spotify
-                        </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => setEditingClientId(true)}
@@ -1339,11 +1490,34 @@ export const Settings: React.FC<{
                       </div>
                     )}
 
-                    {spotifyAuth.error && (
-                      <p className="mt-2 text-[11.5px] leading-snug text-amber-400">
-                        {spotifyAuth.error}
-                      </p>
-                    )}
+                    {(() => {
+                      if (spotifyWaiting) return null;
+                      const refusedByCode = spotifyErrorEvent?.code === 'not_allowed';
+                      const errorText =
+                        !spotifyAuth.connected && (refusedByCode || spotifyLoginAttempted)
+                          ? spotifyErrorEvent?.message || spotifyAuth.error
+                          : spotifyAuth.error;
+                      if (!errorText) return null;
+                      const showRefusedCard =
+                        !spotifyAuth.connected &&
+                        (refusedByCode || (spotifyLoginAttempted && Boolean(spotifyAuth.error)));
+                      if (showRefusedCard) {
+                        return (
+                          <div className="mt-2.5 space-y-1.5 rounded-[10px] border border-amber-400/30 bg-amber-400/10 p-2.5 text-[11.5px] leading-snug">
+                            <p className="text-amber-300">{errorText}</p>
+                            <p className="text-amber-100/75">
+                              Sans compte, tout marche sauf la recherche, les playlists et la file
+                              d&apos;attente.
+                            </p>
+                          </div>
+                        );
+                      }
+                      return (
+                        <p className="mt-2 text-[11.5px] leading-snug text-amber-400">
+                          {errorText}
+                        </p>
+                      );
+                    })()}
                   </section>
 
                   <div className="h-px bg-white/[0.07]" />
@@ -1395,84 +1569,128 @@ export const Settings: React.FC<{
                         </p>
                       </div>
 
-                      {!youtubeStatus.configured ? (
-                        <div className="space-y-2">
-                          <p className="text-[11.5px] leading-snug text-white/65">
-                            Il faut ta propre clé YouTube (gratuite, environ 100 morceaux par jour).
-                          </p>
+                      {(() => {
+                        const renderYoutubeKeyForm = (alwaysShowSteps: boolean) => (
+                          <div className="space-y-2">
+                            {!alwaysShowSteps && (
+                              <button
+                                type="button"
+                                onClick={() => setShowYoutubeHelp((prev) => !prev)}
+                                aria-expanded={showYoutubeHelp}
+                                className="cursor-pointer text-[11.5px] text-white/70 underline decoration-white/30 underline-offset-2 transition-colors hover:text-white hover:decoration-white/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+                              >
+                                Comment l&apos;obtenir
+                              </button>
+                            )}
 
-                          <button
-                            type="button"
-                            onClick={() => setShowYoutubeHelp((prev) => !prev)}
-                            aria-expanded={showYoutubeHelp}
-                            className="cursor-pointer text-[11.5px] text-white/70 underline decoration-white/30 underline-offset-2 transition-colors hover:text-white hover:decoration-white/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
-                          >
-                            Comment l&apos;obtenir
-                          </button>
+                            {(alwaysShowSteps || showYoutubeHelp) && (
+                              <ol className="space-y-1 rounded-[10px] border border-white/10 bg-white/[0.04] px-3 py-2 text-[11px] leading-relaxed text-white/70">
+                                <li>1. Va sur console.cloud.google.com et crée un projet.</li>
+                                <li>2. Bibliothèque → active « YouTube Data API v3 ».</li>
+                                <li>3. Identifiants → Créer → Clé API.</li>
+                                <li>4. Colle la clé ici.</li>
+                              </ol>
+                            )}
 
-                          {showYoutubeHelp && (
-                            <ol className="space-y-1 rounded-[10px] border border-white/10 bg-white/[0.04] px-3 py-2 text-[11px] leading-relaxed text-white/70">
-                              <li>1. Va sur console.cloud.google.com et crée un projet.</li>
-                              <li>2. Bibliothèque → active « YouTube Data API v3 ».</li>
-                              <li>3. Identifiants → Créer → Clé API.</li>
-                              <li>4. Colle la clé ici.</li>
-                            </ol>
-                          )}
-
-                          <form
-                            onSubmit={(e) => {
-                              e.preventDefault();
-                              if (youtubeKeyInput.trim() && !youtubeSaving) {
-                                youtubeSetKey(youtubeKeyInput);
-                              }
-                            }}
-                            className="flex items-center gap-2"
-                          >
-                            <input
-                              type="password"
-                              value={youtubeKeyInput}
-                              onChange={(e) => setYoutubeKeyInput(e.target.value)}
-                              placeholder="Clé YouTube"
-                              aria-label="Clé YouTube"
-                              autoComplete="off"
-                              className="h-8 min-w-0 flex-1 rounded-[9px] border border-white/12 bg-white/[0.06] px-2.5 text-[12px] text-white placeholder:text-white/35 focus:border-white/30 focus:outline-none"
-                            />
-                            <button
-                              type="submit"
-                              disabled={!youtubeKeyInput.trim() || youtubeSaving}
-                              className="inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-[9px] bg-white px-3 text-[12px] font-semibold text-[#050608] transition-all hover:opacity-90 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45"
+                            <form
+                              onSubmit={(e) => {
+                                e.preventDefault();
+                                if (youtubeKeyInput.trim() && !youtubeSaving) {
+                                  youtubeSetKey(youtubeKeyInput);
+                                }
+                              }}
+                              className="flex items-center gap-2"
                             >
-                              {youtubeSaving && (
+                              <input
+                                type="password"
+                                value={youtubeKeyInput}
+                                onChange={(e) => setYoutubeKeyInput(e.target.value)}
+                                placeholder="Clé YouTube"
+                                aria-label="Clé YouTube"
+                                autoComplete="off"
+                                className="h-8 min-w-0 flex-1 rounded-[9px] border border-white/12 bg-white/[0.06] px-2.5 text-[12px] text-white placeholder:text-white/35 focus:border-white/30 focus:outline-none"
+                              />
+                              <button
+                                type="submit"
+                                disabled={!youtubeKeyInput.trim() || youtubeSaving}
+                                className="inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-[9px] bg-white px-3 text-[12px] font-semibold text-[#050608] transition-all hover:opacity-90 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45"
+                              >
+                                {youtubeSaving && (
+                                  <span
+                                    aria-hidden="true"
+                                    className="h-3 w-3 animate-spin rounded-full border-2 border-[#050608]/30 border-t-[#050608]"
+                                  />
+                                )}
+                                <span>Enregistrer</span>
+                              </button>
+                            </form>
+                          </div>
+                        );
+
+                        if (!youtubeStatus.configured) {
+                          return (
+                            <div className="space-y-2">
+                              <p className="text-[11.5px] leading-snug text-white/65">
+                                Il faut ta propre clé YouTube (gratuite, environ 100 morceaux par
+                                jour).
+                              </p>
+                              {renderYoutubeKeyForm(false)}
+                            </div>
+                          );
+                        }
+
+                        if (youtubeStatus.builtIn) {
+                          return (
+                            <div className="space-y-2">
+                              <div className="flex min-w-0 items-center gap-2">
                                 <span
                                   aria-hidden="true"
-                                  className="h-3 w-3 animate-spin rounded-full border-2 border-[#050608]/30 border-t-[#050608]"
+                                  className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#34D399]"
+                                  style={{ boxShadow: '0 0 6px #34D399' }}
                                 />
-                              )}
-                              <span>Enregistrer</span>
+                                <span className="truncate text-[12.5px] text-white/85">
+                                  Clips activés
+                                </span>
+                              </div>
+                              <p className="text-[11.5px] leading-snug text-white/60">
+                                Clé partagée de Lazy Ice : environ 100 nouveaux morceaux par jour
+                                pour tout le monde.
+                              </p>
+                              <button
+                                type="button"
+                                onClick={() => setUseCustomYoutubeKey((prev) => !prev)}
+                                aria-expanded={useCustomYoutubeKey}
+                                className="cursor-pointer text-[11.5px] text-white/70 underline decoration-white/30 underline-offset-2 transition-colors hover:text-white hover:decoration-white/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+                              >
+                                Utiliser ma propre clé
+                              </button>
+                              {useCustomYoutubeKey && renderYoutubeKeyForm(true)}
+                            </div>
+                          );
+                        }
+
+                        return (
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex min-w-0 items-center gap-2">
+                              <span
+                                aria-hidden="true"
+                                className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#34D399]"
+                                style={{ boxShadow: '0 0 6px #34D399' }}
+                              />
+                              <span className="truncate text-[12.5px] text-white/85">
+                                Clé YouTube enregistrée
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={youtubeClearKey}
+                              className="shrink-0 cursor-pointer text-[11.5px] text-white/55 underline decoration-white/25 underline-offset-2 transition-colors hover:text-white hover:decoration-white/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+                            >
+                              Supprimer la clé
                             </button>
-                          </form>
-                        </div>
-                      ) : (
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex min-w-0 items-center gap-2">
-                            <span
-                              aria-hidden="true"
-                              className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#34D399]"
-                              style={{ boxShadow: '0 0 6px #34D399' }}
-                            />
-                            <span className="truncate text-[12.5px] text-white/85">
-                              Clé YouTube enregistrée
-                            </span>
                           </div>
-                          <button
-                            type="button"
-                            onClick={youtubeClearKey}
-                            className="shrink-0 cursor-pointer text-[11.5px] text-white/55 underline decoration-white/25 underline-offset-2 transition-colors hover:text-white hover:decoration-white/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
-                          >
-                            Supprimer la clé
-                          </button>
-                        </div>
-                      )}
+                        );
+                      })()}
 
                       {youtubeStatus.error && (
                         <p className="text-[11.5px] leading-snug text-amber-400">
