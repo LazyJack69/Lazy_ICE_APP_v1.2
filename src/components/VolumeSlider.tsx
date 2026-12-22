@@ -120,7 +120,8 @@ export const VolumeSlider: React.FC<VolumeSliderProps> = ({
 
   const trackStyle: React.CSSProperties = flexible
     ? {
-        flex: `0 1 ${sliderWidthPx}px`,
+        width: `${sliderWidthPx}px`,
+        flex: '0 1 auto',
         minWidth: `${minSliderWidthPx ?? Math.round(sliderWidthPx * 0.6)}px`,
         flexShrink: flexShrink ?? 10,
       }
@@ -128,7 +129,8 @@ export const VolumeSlider: React.FC<VolumeSliderProps> = ({
 
   const wrapperStyle: React.CSSProperties | undefined = flexible
     ? {
-        flex: `0 1 auto`,
+        width: `${sliderWidthPx + iconSize + 8}px`,
+        flex: '0 1 auto',
         minWidth: `${(minSliderWidthPx ?? Math.round(sliderWidthPx * 0.6)) + iconSize + 8}px`,
         flexShrink: flexShrink ?? 10,
       }

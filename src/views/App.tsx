@@ -257,7 +257,6 @@ export const AppView: React.FC<AppViewProps> = ({
   const [devicePickerOpen, setDevicePickerOpen] = useState<boolean>(false);
   const [capsuleHovered, setCapsuleHovered] = useState<boolean>(false);
   const [capsuleFocused, setCapsuleFocused] = useState<boolean>(false);
-  const [searchInputFocused, setSearchInputFocused] = useState<boolean>(false);
   const [failedCovers, setFailedCovers] = useState<Record<string, boolean>>({});
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const compactSearchInputRef = useRef<HTMLInputElement | null>(null);
@@ -764,11 +763,16 @@ export const AppView: React.FC<AppViewProps> = ({
   const isWideSearchViewport = viewportWidth >= 1100;
   const showCompactSearchBtn = !isWideSearchViewport || forceCompactSearch;
 
-  // Reset safety overrides when inputs change so widening/shortening restores full controls
-  useEffect(() => {
+  // Reset safety overrides when inputs change or window resizes so widening/shortening restores full controls
+  const resetCapsuleOverrides = useCallback(() => {
     setForceCompactSearch(false);
     setForceTitleMin(false);
+  }, []);
+
+  useEffect(() => {
+    resetCapsuleOverrides();
   }, [
+    resetCapsuleOverrides,
     track?.title,
     track?.artist,
     extraControlsOpen,
@@ -778,8 +782,14 @@ export const AppView: React.FC<AppViewProps> = ({
     volumeState.available,
   ]);
 
+  useEffect(() => {
+    window.addEventListener('resize', resetCapsuleOverrides);
+    return () => window.removeEventListener('resize', resetCapsuleOverrides);
+  }, [resetCapsuleOverrides]);
+
   const checkCapsuleLayout = useCallback(() => {
     const outerEl = capsuleOuterRef.current;
+    let isAtMaxWidth = false;
     if (outerEl) {
       const outerW = outerEl.offsetWidth;
       const outerH = outerEl.offsetHeight;
@@ -790,6 +800,9 @@ export const AppView: React.FC<AppViewProps> = ({
             : { width: outerW, height: outerH }
         );
       }
+      const containerW = outerEl.parentElement?.clientWidth || viewportWidth;
+      const maxAllowedW = Math.min(980, containerW * 0.92);
+      isAtMaxWidth = outerEl.getBoundingClientRect().width >= maxAllowedW - 2;
     }
 
     const titleMeasureEl = capsuleTrackMeasureRef.current;
@@ -803,21 +816,17 @@ export const AppView: React.FC<AppViewProps> = ({
       const sw = searchWrapEl.getBoundingClientRect().width;
       const nextHint = sw >= Math.round(138 * playerScale);
       setShowSearchHint((prev) => (prev === nextHint ? prev : nextHint));
-      if (!searchInputFocused && sw > 0 && sw < Math.round(92 * playerScale)) {
-        setForceCompactSearch(true);
-        return;
-      }
     }
 
     const rowEl = capsuleRowRef.current;
     if (rowEl && rowEl.clientWidth > 0 && rowEl.scrollWidth > rowEl.clientWidth + 1) {
-      if (!showCompactSearchBtn) {
+      if (!showCompactSearchBtn && isAtMaxWidth) {
         setForceCompactSearch(true);
-      } else if (!forceTitleMin) {
+      } else if (showCompactSearchBtn && !forceTitleMin) {
         setForceTitleMin(true);
       }
     }
-  }, [showCompactSearchBtn, playerScale, searchInputFocused, forceTitleMin]);
+  }, [viewportWidth, showCompactSearchBtn, playerScale, forceTitleMin]);
 
   useLayoutEffect(() => {
     checkCapsuleLayout();
@@ -1966,7 +1975,8 @@ export const AppView: React.FC<AppViewProps> = ({
                   ref={capsuleSearchWrapperRef}
                   className="relative flex items-center overflow-hidden"
                   style={{
-                    flex: `0 1 ${pxScale(176)}`,
+                    width: pxScale(176),
+                    flex: '0 1 auto',
                     minWidth: pxScale(34),
                     flexShrink: 100,
                   }}
@@ -2346,7 +2356,8 @@ export const AppView: React.FC<AppViewProps> = ({
                   ref={capsuleSearchWrapperRef}
                   className="relative flex items-center overflow-hidden"
                   style={{
-                    flex: `0 1 ${pxScale(176)}`,
+                    width: pxScale(176),
+                    flex: '0 1 auto',
                     minWidth: pxScale(34),
                     flexShrink: 100,
                   }}
@@ -2363,11 +2374,7 @@ export const AppView: React.FC<AppViewProps> = ({
                     type="text"
                     size={1}
                     value={searchQuery}
-                    onFocus={() => {
-                      setSearchInputFocused(true);
-                      setSearchOpen(true);
-                    }}
-                    onBlur={() => setSearchInputFocused(false)}
+                    onFocus={() => setSearchOpen(true)}
                     onChange={(e) => {
                       setSearchQuery(e.target.value);
                       if (!searchOpen) setSearchOpen(true);
