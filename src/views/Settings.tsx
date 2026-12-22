@@ -32,6 +32,7 @@ import { hasCustomAppLayout, withComputedVideoEnabled } from '../engine/settings
 import type {
   AppBackground,
   AppMode,
+  AppPanelSize,
   ClockColor,
   ClockFormat,
   ClockPosition,
@@ -126,6 +127,12 @@ const APP_PLAYER_SIZES: { value: 'small' | 'medium' | 'large'; label: string }[]
   { value: 'small', label: 'Petit' },
   { value: 'medium', label: 'Moyen' },
   { value: 'large', label: 'Grand' },
+];
+
+const APP_PANEL_SIZES: { value: AppPanelSize; label: string }[] = [
+  { value: 'small', label: 'Petite' },
+  { value: 'medium', label: 'Moyenne' },
+  { value: 'large', label: 'Grande' },
 ];
 
 const LOGO_COLOR_SWATCHES: {
@@ -3781,6 +3788,50 @@ export const Settings: React.FC<{
                                         ...prev.app.player,
                                         size: item.value,
                                       },
+                                    },
+                                  }))
+                                }
+                                className={`flex-1 cursor-pointer whitespace-nowrap rounded-[8px] px-2 py-1 text-[11.5px] transition-all duration-300 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 ${
+                                  active
+                                    ? 'font-semibold text-[#050608] shadow-sm'
+                                    : 'font-normal text-white/65 hover:text-white'
+                                }`}
+                                style={
+                                  active
+                                    ? {
+                                        backgroundColor: accentColor,
+                                        boxShadow: `0 2px 10px ${hexWithAlpha(accentColor, 0.35)}`,
+                                      }
+                                    : undefined
+                                }
+                              >
+                                {item.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                      <div className="space-y-1.5">
+                        <span className="block text-[13px] leading-tight text-white/85">
+                          Taille de la liste
+                        </span>
+                        <div
+                          role="group"
+                          aria-label="Taille de la liste"
+                          className="flex gap-0.5 rounded-[10px] border border-white/10 bg-white/[0.05] p-0.5"
+                        >
+                          {APP_PANEL_SIZES.map((item) => {
+                            const active = settings.app.panelSize === item.value;
+                            return (
+                              <button
+                                key={item.value}
+                                type="button"
+                                onClick={() =>
+                                  updateSettings((prev) => ({
+                                    ...prev,
+                                    app: {
+                                      ...prev.app,
+                                      panelSize: item.value,
                                     },
                                   }))
                                 }

@@ -12,6 +12,9 @@ export interface VolumeSliderProps {
   onToggleMuted: (muted: boolean) => void;
   iconSize?: number;
   sliderWidthPx?: number;
+  minSliderWidthPx?: number;
+  flexShrink?: number;
+  flexible?: boolean;
   trackHeightClass?: string;
   thumbSizeClass?: string;
   sliderContainerHeightClass?: string;
@@ -29,6 +32,9 @@ export const VolumeSlider: React.FC<VolumeSliderProps> = ({
   onToggleMuted,
   iconSize = 15,
   sliderWidthPx = 80,
+  minSliderWidthPx,
+  flexShrink,
+  flexible = false,
   trackHeightClass = 'h-[3px]',
   thumbSizeClass = 'h-2.5 w-2.5',
   sliderContainerHeightClass = 'h-5',
@@ -112,8 +118,27 @@ export const VolumeSlider: React.FC<VolumeSliderProps> = ({
       : 0;
   const displayPct = dragValue !== null ? dragValue : basePct;
 
+  const trackStyle: React.CSSProperties = flexible
+    ? {
+        flex: `0 1 ${sliderWidthPx}px`,
+        minWidth: `${minSliderWidthPx ?? Math.round(sliderWidthPx * 0.6)}px`,
+        flexShrink: flexShrink ?? 10,
+      }
+    : { width: `${sliderWidthPx}px` };
+
+  const wrapperStyle: React.CSSProperties | undefined = flexible
+    ? {
+        flex: `0 1 auto`,
+        minWidth: `${(minSliderWidthPx ?? Math.round(sliderWidthPx * 0.6)) + iconSize + 8}px`,
+        flexShrink: flexShrink ?? 10,
+      }
+    : undefined;
+
   return (
-    <div className={`flex shrink-0 items-center ${gapClass} ${wrapperClassName}`}>
+    <div
+      className={`flex ${flexible ? '' : 'shrink-0'} items-center ${gapClass} ${wrapperClassName}`}
+      style={wrapperStyle}
+    >
       <button
         type="button"
         aria-label={muted ? 'Rétablir le son' : 'Couper le son'}
@@ -125,8 +150,8 @@ export const VolumeSlider: React.FC<VolumeSliderProps> = ({
         <VolumeIcon size={iconSize} level={displayPct} muted={muted} />
       </button>
       <div
-        className={`relative flex ${sliderContainerHeightClass} flex-1 shrink-0 items-center`}
-        style={{ width: `${sliderWidthPx}px` }}
+        className={`relative flex ${sliderContainerHeightClass} ${flexible ? '' : 'flex-1 shrink-0'} items-center`}
+        style={trackStyle}
       >
         <div className={`${trackHeightClass} w-full overflow-hidden rounded-full bg-white/15`}>
           <div

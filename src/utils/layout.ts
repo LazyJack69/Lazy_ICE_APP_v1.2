@@ -1,6 +1,7 @@
 import type {
   AppCarouselPosition,
   AppLayoutOverrides,
+  AppPanelSize,
   AppPlayerSize,
   AppView,
   ClockPosition,
@@ -62,6 +63,16 @@ export const CAPSULE_BOTTOM_PX = 28;
 export const CAPSULE_HEIGHT_PX = 60;
 export const FLOATING_LIST_BOTTOM_PX = CAPSULE_BOTTOM_PX + CAPSULE_HEIGHT_PX + 24; // 112px at medium
 export const FLOATING_LIST_CLOCK_GAP_PX = 12;
+export const FLOATING_LIST_COLLAPSED_HEIGHT_PX = 52;
+
+export const PANEL_SIZE_CONFIG: Record<
+  AppPanelSize,
+  { width: number; coverPx: number; miniCoverPx: number; textScale: number; headerHeightPx: number }
+> = {
+  small: { width: 240, coverPx: 30, miniCoverPx: 24, textScale: 0.88, headerHeightPx: 48 },
+  medium: { width: 300, coverPx: 36, miniCoverPx: 28, textScale: 1, headerHeightPx: 54 },
+  large: { width: 360, coverPx: 42, miniCoverPx: 32, textScale: 1.12, headerHeightPx: 60 },
+};
 
 export function resolveEffectiveClockPosition(
   position: ClockPosition,
@@ -153,6 +164,8 @@ export interface LayoutResolverInput {
   carouselSizePct?: number;
   carouselLyricsEnabled?: boolean;
   listOpen?: boolean;
+  listCollapsed?: boolean;
+  listSize?: AppPanelSize;
   playerSize?: AppPlayerSize;
   capsuleMeasuredWidthPx?: number | null;
   capsuleMeasuredHeightPx?: number | null;
@@ -404,8 +417,11 @@ export function resolveLayout(input: LayoutResolverInput): ResolvedLayout {
   };
 
   // 3. Floating « Continuer l'écoute » list (§5.9 item 6 & user positions)
+  const panelSizeKey: AppPanelSize = input.listSize ?? 'medium';
+  const panelCfg = PANEL_SIZE_CONFIG[panelSizeKey] ?? PANEL_SIZE_CONFIG.medium;
+  const listCollapsed = Boolean(input.listCollapsed);
   const autoListBottomOffsetPx = CAPSULE_BOTTOM_PX + baseCapsuleHeightPx + 24;
-  const autoListWidth = Math.min(300, Math.max(0, Math.round(w * 0.5 - 160)));
+  const autoListWidth = Math.min(panelCfg.width, Math.max(0, Math.round(w * 0.5 - 160)));
   const autoListLeft = 28;
   const clockOverlapsLeftList =
     input.clockEnabled &&
@@ -419,30 +435,37 @@ export function resolveLayout(input: LayoutResolverInput): ResolvedLayout {
         ? Math.round(clockBottom + FLOATING_LIST_CLOCK_GAP_PX)
         : 64;
   const autoListBottom = Math.max(autoListTop, h - autoListBottomOffsetPx);
-  const autoListHeight = autoListBottom - autoListTop;
+  const expandedListHeight = autoListBottom - autoListTop;
+  const collapsedListHeight = Math.min(expandedListHeight, panelCfg.headerHeightPx);
+  const autoListHeight = listCollapsed ? collapsedListHeight : expandedListHeight;
 
   let listLeft = autoListLeft;
   let listTop = autoListTop;
   let listHeight = autoListHeight;
-  let listBottom = autoListBottom;
-  let listBottomOffsetPx = autoListBottomOffsetPx;
-  let listAnchorY: 'top' | 'center' = isClockLeft && input.clockEnabled ? 'top' : 'center';
+  let listBottom = listTop + listHeight;
+  let listBottomOffsetPx = listCollapsed
+    ? Math.max(VIEWPORT_MARGIN_PX, Math.round(h - listBottom))
+    : autoListBottomOffsetPx;
+  let listAnchorY: 'top' | 'center' =
+    listCollapsed || (isClockLeft && input.clockEnabled) ? 'top' : 'center';
   let listHasUserPos = false;
 
   if (uList && Number.isFinite(uList.x) && Number.isFinite(uList.y)) {
-    const safeListH = Math.min(Math.max(120, autoListHeight), Math.max(120, h - VIEWPORT_MARGIN_PX * 2));
+    const targetH = listCollapsed
+      ? collapsedListHeight
+      : Math.min(Math.max(120, expandedListHeight), Math.max(120, h - VIEWPORT_MARGIN_PX * 2));
     const clamped = clampCenterToViewport(
       w * (uList.x / 100),
       h * (uList.y / 100),
       autoListWidth,
-      safeListH,
+      targetH,
       w,
       h
     );
     listLeft = clamped.centerX - autoListWidth * 0.5;
-    listTop = clamped.centerY - safeListH * 0.5;
-    listHeight = safeListH;
-    listBottom = listTop + safeListH;
+    listTop = clamped.centerY - targetH * 0.5;
+    listHeight = targetH;
+    listBottom = listTop + targetH;
     listBottomOffsetPx = Math.max(VIEWPORT_MARGIN_PX, Math.round(h - listBottom));
     listAnchorY = 'center';
     listHasUserPos = true;

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type {
   AppPanel,
+  AppPanelSize,
   BeatSnapshot,
   ClockPosition,
   SpotifyItem,
@@ -13,7 +14,7 @@ import {
   isLikedTracksUri,
   isSameContextUri,
 } from '../utils/format';
-import type { ResolvedLayout } from '../utils/layout';
+import { PANEL_SIZE_CONFIG, type ResolvedLayout } from '../utils/layout';
 import { ChevronDownIcon, EyeIcon, MusicNoteIcon, RefreshIcon } from './icons';
 
 const REFRESH_THROTTLE_MS = 2000;
@@ -178,6 +179,9 @@ export interface FloatingListenListProps {
   onOpenSpotifySettings: () => void;
   onMenuOpenChange?: (open: boolean) => void;
   onSetOpen?: (open: boolean) => void;
+  collapsed?: boolean;
+  onToggleCollapsed?: () => void;
+  panelSize?: AppPanelSize;
 }
 
 export const FloatingListenList: React.FC<FloatingListenListProps> = ({
@@ -209,6 +213,9 @@ export const FloatingListenList: React.FC<FloatingListenListProps> = ({
   onOpenSpotifySettings,
   onMenuOpenChange,
   onSetOpen,
+  collapsed = false,
+  onToggleCollapsed,
+  panelSize = 'medium',
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
   const [failedCovers, setFailedCovers] = useState<Record<string, boolean>>({});
@@ -504,6 +511,8 @@ export const FloatingListenList: React.FC<FloatingListenListProps> = ({
   const isClockLeft = clockPosition === 'left';
   const isLoading =
     (panel === 'context' && contextTracksLoading) || (panel === 'recent' && recentLoading);
+  const sizeCfg = PANEL_SIZE_CONFIG[panelSize] ?? PANEL_SIZE_CONFIG.medium;
+  const textPx = (base: number) => `${(base * sizeCfg.textScale).toFixed(1)}px`;
 
   const anchorTop = layoutBox ? layoutBox.anchorY === 'top' : isClockLeft;
   const containerStyle: React.CSSProperties = layoutBox
@@ -515,12 +524,12 @@ export const FloatingListenList: React.FC<FloatingListenListProps> = ({
         height: `${Math.round(layoutBox.height)}px`,
         transition: disablePositionTransition
           ? 'none'
-          : 'left 450ms ease-out, top 450ms ease-out, width 450ms ease-out, height 450ms ease-out',
+          : 'left 450ms ease-out, top 450ms ease-out, width 450ms ease-out, height 300ms ease-out',
       }
     : {
         perspective: '1200px',
         left: '28px',
-        width: '300px',
+        width: `${sizeCfg.width}px`,
         bottom: '112px',
         top: isClockLeft
           ? typeof clockBottomPx === 'number' && clockBottomPx > 0
@@ -559,12 +568,16 @@ export const FloatingListenList: React.FC<FloatingListenListProps> = ({
         style={{
           transform: open
             ? 'rotateY(14deg) translateX(0px)'
-            : 'rotateY(14deg) translateX(-348px)',
+            : `rotateY(14deg) translateX(-${sizeCfg.width + 48}px)`,
           transformOrigin: 'left center',
         }}
       >
-        {/* Header: 3 overlapping 28px mini covers, title + chevron menu, subtitle, round refresh button */}
-        <div className="mb-3 flex shrink-0 items-center gap-2.5 pr-1">
+        {/* Header: 3 overlapping mini covers, title + chevron menu, subtitle, chevron/refresh/eye buttons */}
+        <div
+          className={`flex shrink-0 items-center gap-2.5 pr-1 transition-[margin] duration-300 ease-out ${
+            collapsed ? 'mb-0' : 'mb-3'
+          }`}
+        >
           <div className="flex shrink-0 items-center" aria-hidden="true">
             {miniCovers.length > 0 ? (
               miniCovers.map((c, idx) => {
@@ -572,10 +585,14 @@ export const FloatingListenList: React.FC<FloatingListenListProps> = ({
                 return (
                   <div
                     key={coverKey}
-                    className={`h-[28px] w-[28px] shrink-0 overflow-hidden rounded-[7px] border border-white/15 bg-white/[0.08] shadow-[0_4px_12px_rgba(0,0,0,0.45)] ${
+                    className={`shrink-0 overflow-hidden rounded-[7px] border border-white/15 bg-white/[0.08] shadow-[0_4px_12px_rgba(0,0,0,0.45)] ${
                       idx > 0 ? '-ml-2.5' : ''
                     }`}
-                    style={{ zIndex: 3 - idx }}
+                    style={{
+                      width: `${sizeCfg.miniCoverPx}px`,
+                      height: `${sizeCfg.miniCoverPx}px`,
+                      zIndex: 3 - idx,
+                    }}
                   >
                     {c.cover && !failedCovers[coverKey] ? (
                       <img
@@ -594,7 +611,10 @@ export const FloatingListenList: React.FC<FloatingListenListProps> = ({
                 );
               })
             ) : (
-              <div className="flex h-[28px] w-[28px] shrink-0 items-center justify-center rounded-[7px] border border-white/15 bg-white/[0.08]">
+              <div
+                className="flex shrink-0 items-center justify-center rounded-[7px] border border-white/15 bg-white/[0.08]"
+                style={{ width: `${sizeCfg.miniCoverPx}px`, height: `${sizeCfg.miniCoverPx}px` }}
+              >
                 <MusicNoteIcon size={12} className="text-white/45" />
               </div>
             )}
@@ -609,8 +629,11 @@ export const FloatingListenList: React.FC<FloatingListenListProps> = ({
               className="group flex max-w-full cursor-pointer items-center gap-1 rounded-lg px-1 py-0.5 text-left transition-colors hover:bg-white/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/35"
             >
               <span
-                className="truncate text-[15px] font-semibold leading-tight text-white"
-                style={{ textShadow: '0 1px 10px rgba(0,0,0,0.65)' }}
+                className="truncate font-semibold leading-tight text-white"
+                style={{
+                  fontSize: textPx(15),
+                  textShadow: '0 1px 10px rgba(0,0,0,0.65)',
+                }}
               >
                 {panelTitle}
               </span>
@@ -622,8 +645,11 @@ export const FloatingListenList: React.FC<FloatingListenListProps> = ({
               />
             </button>
             <div
-              className="truncate px-1 text-[12px] leading-tight text-white/60"
-              style={{ textShadow: '0 1px 8px rgba(0,0,0,0.65)' }}
+              className="truncate px-1 leading-tight text-white/60"
+              style={{
+                fontSize: textPx(12),
+                textShadow: '0 1px 8px rgba(0,0,0,0.65)',
+              }}
             >
               {subtitle}
             </div>
@@ -666,6 +692,23 @@ export const FloatingListenList: React.FC<FloatingListenListProps> = ({
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5">
+            {onToggleCollapsed && (
+              <button
+                type="button"
+                onClick={onToggleCollapsed}
+                aria-label={collapsed ? "Agrandir Continuer l'écoute" : "Réduire Continuer l'écoute"}
+                aria-expanded={!collapsed}
+                title={collapsed ? 'Agrandir' : 'Réduire'}
+                className="flex h-[28px] w-[28px] shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/12 bg-white/[0.06] text-white/75 backdrop-blur-md transition-all hover:bg-white/[0.14] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/35"
+              >
+                <ChevronDownIcon
+                  size={13}
+                  className={`transition-transform duration-300 ease-out ${
+                    collapsed ? '-rotate-90' : 'rotate-0'
+                  }`}
+                />
+              </button>
+            )}
             <button
               type="button"
               onClick={handleManualRefresh}
@@ -690,6 +733,15 @@ export const FloatingListenList: React.FC<FloatingListenListProps> = ({
           </div>
         </div>
 
+        {/* Collapsible rows container (folds up in 300ms) */}
+        <div
+          aria-hidden={collapsed}
+          className={`grid min-h-0 flex-1 overflow-hidden transition-[grid-template-rows,opacity] duration-300 ease-out ${
+            collapsed
+              ? 'pointer-events-none grid-rows-[0fr] opacity-0'
+              : 'grid-rows-[1fr] opacity-100'
+          }`}
+        >
         {/* Floating scrollable list (no panel background, fades out at bottom 85% -> 100%) */}
         <div
           ref={scrollContainerRef}
@@ -698,7 +750,7 @@ export const FloatingListenList: React.FC<FloatingListenListProps> = ({
               e.currentTarget.scrollLeft = 0;
             }
           }}
-          className="lazyice-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden pb-6 pr-1"
+          className="lazyice-scroll min-h-0 overflow-y-auto overflow-x-hidden pb-6 pr-1"
           style={{
             maskImage: 'linear-gradient(to bottom, black 0%, black 85%, transparent 100%)',
             WebkitMaskImage: 'linear-gradient(to bottom, black 0%, black 85%, transparent 100%)',
@@ -777,7 +829,13 @@ export const FloatingListenList: React.FC<FloatingListenListProps> = ({
 
                     const content = (
                       <>
-                        <div className="h-[36px] w-[36px] shrink-0 overflow-hidden rounded-[7px] border border-white/10 bg-white/[0.07] shadow-[0_4px_12px_rgba(0,0,0,0.35)]">
+                        <div
+                          className="shrink-0 overflow-hidden rounded-[7px] border border-white/10 bg-white/[0.07] shadow-[0_4px_12px_rgba(0,0,0,0.35)]"
+                          style={{
+                            width: `${sizeCfg.coverPx}px`,
+                            height: `${sizeCfg.coverPx}px`,
+                          }}
+                        >
                           {row.cover && !coverFailed ? (
                             <img
                               src={row.cover}
@@ -788,7 +846,7 @@ export const FloatingListenList: React.FC<FloatingListenListProps> = ({
                             />
                           ) : (
                             <div className="flex h-full w-full items-center justify-center">
-                              <MusicNoteIcon size={14} className="text-white/45" />
+                              <MusicNoteIcon size={Math.round(14 * sizeCfg.textScale)} className="text-white/45" />
                             </div>
                           )}
                         </div>
@@ -797,14 +855,20 @@ export const FloatingListenList: React.FC<FloatingListenListProps> = ({
                           style={{ textShadow: '0 1px 10px rgba(0,0,0,0.68)' }}
                         >
                           <div
-                            className={`truncate text-[13.5px] font-semibold leading-snug ${
+                            className={`truncate font-semibold leading-snug ${
                               row.isCurrent ? '' : 'text-white/90'
                             }`}
-                            style={row.isCurrent ? { color: dominantColor } : undefined}
+                            style={{
+                              fontSize: textPx(13.5),
+                              ...(row.isCurrent ? { color: dominantColor } : {}),
+                            }}
                           >
                             {row.title}
                           </div>
-                          <div className="truncate text-[11.5px] leading-snug text-white/55">
+                          <div
+                            className="truncate leading-snug text-white/55"
+                            style={{ fontSize: textPx(11.5) }}
+                          >
                             {row.artist}
                           </div>
                         </div>
@@ -852,6 +916,7 @@ export const FloatingListenList: React.FC<FloatingListenListProps> = ({
               )}
             </>
           )}
+        </div>
         </div>
       </aside>
     </div>

@@ -186,8 +186,10 @@ export const AppView: React.FC<AppViewProps> = ({
     };
   }, []);
 
-  // Drawers & overlays (left floating list persisted via settings.app.panelOpen)
+  // Drawers & overlays (left floating list persisted via settings.app.panelOpen / panelCollapsed / panelSize)
   const leftPanelOpen = appSettings.panelOpen;
+  const leftPanelCollapsed = appSettings.panelCollapsed;
+  const leftPanelSize = appSettings.panelSize;
   const [listenMenuOpen, setListenMenuOpen] = useState<boolean>(false);
   const setLeftPanelOpen = useCallback(
     (open: boolean) => {
@@ -201,6 +203,15 @@ export const AppView: React.FC<AppViewProps> = ({
     },
     [updateSettings]
   );
+  const toggleLeftPanelCollapsed = useCallback(() => {
+    updateSettings((prev) => ({
+      ...prev,
+      app: {
+        ...prev.app,
+        panelCollapsed: !prev.app.panelCollapsed,
+      },
+    }));
+  }, [updateSettings]);
   const toggleFocus = useCallback(() => {
     updateSettings((prev) => ({
       ...prev,
@@ -251,26 +262,22 @@ export const AppView: React.FC<AppViewProps> = ({
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const compactSearchInputRef = useRef<HTMLInputElement | null>(null);
   const sourcePickerRef = useRef<HTMLDivElement | null>(null);
+  const sourceMenuRef = useRef<HTMLDivElement | null>(null);
 
-  // Capsule content-fitted width measurement refs (for crisp 300ms CSS width transitions)
+  // Capsule native flexbox sizing & ResizeObserver safety check refs
   const appRootRef = useRef<HTMLDivElement | null>(null);
   const capsuleOuterRef = useRef<HTMLDivElement | null>(null);
-  const capsuleLeftRef = useRef<HTMLDivElement | null>(null);
+  const capsuleRowRef = useRef<HTMLDivElement | null>(null);
   const capsuleTrackMeasureRef = useRef<HTMLDivElement | null>(null);
-  const capsuleExtraInnerRef = useRef<HTMLDivElement | null>(null);
-  const capsuleViewBtnRef = useRef<HTMLButtonElement | null>(null);
-  const capsuleRightRef = useRef<HTMLDivElement | null>(null);
-  const lastVolSliderWRef = useRef<number>(80);
+  const capsuleSearchWrapperRef = useRef<HTMLDivElement | null>(null);
   const [capsuleMeasuredSize, setCapsuleMeasuredSize] = useState<{
     width: number;
     height: number;
   } | null>(null);
-  const [capsuleWidths, setCapsuleWidths] = useState<{
-    left: number;
-    titleText: number;
-    extraFixed: number;
-    viewBtn: number;
-  }>({ left: 0, titleText: 0, extraFixed: 0, viewBtn: 0 });
+  const [naturalTitleW, setNaturalTitleW] = useState<number>(0);
+  const [forceCompactSearch, setForceCompactSearch] = useState<boolean>(false);
+  const [forceTitleMin, setForceTitleMin] = useState<boolean>(false);
+  const [showSearchHint, setShowSearchHint] = useState<boolean>(true);
 
   // Customise mode state (§5.9 item 13)
   const [customiseMode, setCustomiseMode] = useState<boolean>(false);
@@ -407,6 +414,8 @@ export const AppView: React.FC<AppViewProps> = ({
         carouselSizePct: appSettings.carousel.size,
         carouselLyricsEnabled: appSettings.carousel.lyrics,
         listOpen: leftPanelOpen,
+        listCollapsed: leftPanelCollapsed,
+        listSize: leftPanelSize,
         playerSize: appSettings.player.size,
         capsuleMeasuredWidthPx: capsuleMeasuredSize?.width ?? null,
         capsuleMeasuredHeightPx: capsuleMeasuredSize?.height ?? null,
@@ -433,6 +442,8 @@ export const AppView: React.FC<AppViewProps> = ({
       appSettings.carousel.size,
       appSettings.carousel.lyrics,
       leftPanelOpen,
+      leftPanelCollapsed,
+      leftPanelSize,
       appSettings.player.size,
       capsuleMeasuredSize?.width,
       capsuleMeasuredSize?.height,
@@ -597,8 +608,10 @@ export const AppView: React.FC<AppViewProps> = ({
   useEffect(() => {
     if (!sourceMenuOpen) return;
     const onMouseDown = (event: MouseEvent) => {
-      const node = sourcePickerRef.current;
-      if (node && event.target instanceof Node && !node.contains(event.target)) {
+      if (!(event.target instanceof Node)) return;
+      const inBtn = sourcePickerRef.current?.contains(event.target) ?? false;
+      const inMenu = sourceMenuRef.current?.contains(event.target) ?? false;
+      if (!inBtn && !inMenu) {
         setSourceMenuOpen(false);
       }
     };
@@ -735,7 +748,7 @@ export const AppView: React.FC<AppViewProps> = ({
     };
   }, [appSettings.autoHide, anyOverlayOpen, isFocusMode, wakeControls]);
 
-  // Measure capsule groups so width fits content and animates smoothly (300ms) on track change & hover
+  // Capsule sizing by native flexbox only (no hand-made width sum)
   const playerScale = layout.capsule.scale;
   const pxScale = useCallback((n: number) => `${Math.round(n * playerScale)}px`, [playerScale]);
   const aboveCapsuleBottomPx = Math.max(
@@ -748,169 +761,88 @@ export const AppView: React.FC<AppViewProps> = ({
   const hasExtraControls = Boolean(track) && (isSpotifyConnected || volumeState.available);
   const extraControlsOpen =
     hasExtraControls && (capsuleHovered || capsuleFocused || devicePickerOpen);
+  const isWideSearchViewport = viewportWidth >= 1100;
+  const showCompactSearchBtn = !isWideSearchViewport || forceCompactSearch;
 
-  const capsulePlan = useMemo(() => {
-    const gapPx = Math.round(10 * playerScale);
-    const padX = Math.round(10 * playerScale);
-    const coverW = Math.round(38 * playerScale);
-    const borderPx = 2;
-    const isWideSearchViewport = viewportWidth >= 1100;
-    const minSearchBtnW = Math.round(34 * playerScale);
-    const fullSearchW = isWideSearchViewport ? Math.round(176 * playerScale) : minSearchBtnW;
-    const collapseSearchFloorW = Math.round(92 * playerScale);
-    const fullVolW = Math.round(80 * playerScale);
-    const minVolW = Math.round(48 * playerScale);
-    const maxTitleTextW = Math.round(380 * playerScale);
-    const minTitleTextW = Math.round(140 * playerScale);
-    const maxCapW = Math.min(980, Math.round(viewportWidth * 0.92));
-    const minCapW = Math.min(540, maxCapW);
+  // Reset safety overrides when inputs change so widening/shortening restores full controls
+  useEffect(() => {
+    setForceCompactSearch(false);
+    setForceTitleMin(false);
+  }, [
+    track?.title,
+    track?.artist,
+    extraControlsOpen,
+    playerScale,
+    viewportWidth,
+    isSpotifyConnected,
+    volumeState.available,
+  ]);
 
-    const measuredReady =
-      capsuleWidths.left > 0 && capsuleWidths.viewBtn > 0 && capsuleWidths.titleText > 0;
-    const desiredTitleTextW = Math.min(maxTitleTextW, capsuleWidths.titleText);
-
-    const fixedBaseW =
-      capsuleWidths.left +
-      gapPx +
-      coverW +
-      gapPx +
-      (extraControlsOpen ? gapPx + capsuleWidths.extraFixed : 0) +
-      gapPx +
-      capsuleWidths.viewBtn +
-      gapPx +
-      padX * 2 +
-      borderPx;
-
-    let searchW = fullSearchW;
-    let volW = extraControlsOpen ? fullVolW : 0;
-    let titleTextW = desiredTitleTextW;
-    let overflow = measuredReady
-      ? Math.max(0, fixedBaseW + titleTextW + volW + searchW - maxCapW)
-      : 0;
-
-    // 1. Shrink search field first (down to 34px*scale round button; keep >= 92px*scale while actively typing)
-    if (overflow > 0 && isWideSearchViewport) {
-      const searchFloor = searchInputFocused ? collapseSearchFloorW : minSearchBtnW;
-      const take = Math.min(overflow, Math.max(0, searchW - searchFloor));
-      searchW -= take;
-      overflow -= take;
-    }
-
-    // 2. Shrink volume slider next (80 -> 48 * scale)
-    if (overflow > 0 && extraControlsOpen) {
-      const take = Math.min(overflow, Math.max(0, volW - minVolW));
-      volW -= take;
-      overflow -= take;
-    }
-
-    // 3. Shrink title block last (never below 140 * scale, or its natural width if shorter)
-    if (overflow > 0) {
-      const floorTitle = Math.min(desiredTitleTextW, minTitleTextW);
-      const take = Math.min(overflow, Math.max(0, titleTextW - floorTitle));
-      titleTextW -= take;
-      overflow -= take;
-    }
-
-    // Collapse narrow input cleanly into the 34px*scale round button and reclaim freed space
-    const showCompactSearchBtn =
-      !isWideSearchViewport || (!searchInputFocused && searchW < collapseSearchFloorW);
-    const effectiveSearchW = showCompactSearchBtn ? minSearchBtnW : searchW;
-
-    if (showCompactSearchBtn && isWideSearchViewport) {
-      const freed = searchW - minSearchBtnW;
-      if (freed > 0) {
-        const giveTitle = Math.min(freed, Math.max(0, desiredTitleTextW - titleTextW));
-        titleTextW += giveTitle;
-        const rem = freed - giveTitle;
-        if (rem > 0 && extraControlsOpen) {
-          volW = Math.min(fullVolW, volW + rem);
-        }
+  const checkCapsuleLayout = useCallback(() => {
+    const outerEl = capsuleOuterRef.current;
+    if (outerEl) {
+      const outerW = outerEl.offsetWidth;
+      const outerH = outerEl.offsetHeight;
+      if (outerW > 0 && outerH > 0) {
+        setCapsuleMeasuredSize((prev) =>
+          prev && prev.width === outerW && prev.height === outerH
+            ? prev
+            : { width: outerW, height: outerH }
+        );
       }
     }
 
-    const volWRendered = extraControlsOpen ? volW : fullVolW;
-    const rawTargetW = fixedBaseW + titleTextW + volW + effectiveSearchW;
-    const targetCapsuleW = measuredReady
-      ? Math.min(maxCapW, Math.max(minCapW, Math.ceil(rawTargetW)))
-      : null;
+    const titleMeasureEl = capsuleTrackMeasureRef.current;
+    if (titleMeasureEl) {
+      const measuredW = Math.ceil(titleMeasureEl.getBoundingClientRect().width) + 2;
+      setNaturalTitleW((prev) => (prev === measuredW ? prev : measuredW));
+    }
 
-    return {
-      gapPx,
-      padX,
-      coverW,
-      minCapW,
-      maxCapW,
-      measuredReady,
-      desiredTitleTextW,
-      titleTextW,
-      searchW: effectiveSearchW,
-      showCompactSearchBtn,
-      showSearchHint: effectiveSearchW >= Math.round(138 * playerScale),
-      volWRendered,
-      targetCapsuleW,
-    };
-  }, [capsuleWidths, extraControlsOpen, playerScale, searchInputFocused, viewportWidth]);
+    const searchWrapEl = capsuleSearchWrapperRef.current;
+    if (searchWrapEl && !showCompactSearchBtn) {
+      const sw = searchWrapEl.getBoundingClientRect().width;
+      const nextHint = sw >= Math.round(138 * playerScale);
+      setShowSearchHint((prev) => (prev === nextHint ? prev : nextHint));
+      if (!searchInputFocused && sw > 0 && sw < Math.round(92 * playerScale)) {
+        setForceCompactSearch(true);
+        return;
+      }
+    }
+
+    const rowEl = capsuleRowRef.current;
+    if (rowEl && rowEl.clientWidth > 0 && rowEl.scrollWidth > rowEl.clientWidth + 1) {
+      if (!showCompactSearchBtn) {
+        setForceCompactSearch(true);
+      } else if (!forceTitleMin) {
+        setForceTitleMin(true);
+      }
+    }
+  }, [showCompactSearchBtn, playerScale, searchInputFocused, forceTitleMin]);
 
   useLayoutEffect(() => {
-    lastVolSliderWRef.current = capsulePlan.volWRendered;
-  }, [capsulePlan.volWRendered]);
-
-  const measureCapsuleGroups = useCallback(() => {
-    const left = Math.ceil(capsuleLeftRef.current?.getBoundingClientRect().width ?? 0);
-    const titleMeasureEl = capsuleTrackMeasureRef.current;
-    const titleText = titleMeasureEl
-      ? Math.ceil(titleMeasureEl.getBoundingClientRect().width) + 2
-      : 0;
-    const extraRaw = Math.ceil(capsuleExtraInnerRef.current?.scrollWidth ?? 0);
-    const extraFixed = extraRaw > 0 ? Math.max(0, extraRaw - lastVolSliderWRef.current) : 0;
-    const viewBtn = Math.ceil(capsuleViewBtnRef.current?.getBoundingClientRect().width ?? 0);
-    const outerW = capsuleOuterRef.current?.offsetWidth ?? 0;
-    const outerH = capsuleOuterRef.current?.offsetHeight ?? 0;
-    if (outerW > 0 && outerH > 0) {
-      setCapsuleMeasuredSize((prev) =>
-        prev && prev.width === outerW && prev.height === outerH
-          ? prev
-          : { width: outerW, height: outerH }
-      );
-    }
-    setCapsuleWidths((prev) =>
-      prev.left === left &&
-      prev.titleText === titleText &&
-      prev.extraFixed === extraFixed &&
-      prev.viewBtn === viewBtn
-        ? prev
-        : { left, titleText, extraFixed, viewBtn }
-    );
-  }, []);
-
-  useEffect(() => {
-    const rafId = window.requestAnimationFrame(measureCapsuleGroups);
-    if (typeof ResizeObserver === 'undefined') {
-      return () => window.cancelAnimationFrame(rafId);
-    }
-    const ro = new ResizeObserver(measureCapsuleGroups);
-    if (capsuleOuterRef.current) ro.observe(capsuleOuterRef.current);
-    if (capsuleLeftRef.current) ro.observe(capsuleLeftRef.current);
-    if (capsuleTrackMeasureRef.current) ro.observe(capsuleTrackMeasureRef.current);
-    if (capsuleExtraInnerRef.current) ro.observe(capsuleExtraInnerRef.current);
-    if (capsuleViewBtnRef.current) ro.observe(capsuleViewBtnRef.current);
-    if (capsuleRightRef.current) ro.observe(capsuleRightRef.current);
-    return () => {
-      window.cancelAnimationFrame(rafId);
-      ro.disconnect();
-    };
+    checkCapsuleLayout();
   }, [
-    measureCapsuleGroups,
+    checkCapsuleLayout,
     track?.title,
     track?.artist,
     track?.source,
-    trackChangeSeq,
+    extraControlsOpen,
     playerScale,
+    viewportWidth,
     isSpotifyConnected,
     volumeState.available,
-    viewportWidth,
-    effectiveView,
+    showCompactSearchBtn,
   ]);
+
+  useEffect(() => {
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(checkCapsuleLayout);
+    if (capsuleOuterRef.current) ro.observe(capsuleOuterRef.current);
+    if (capsuleRowRef.current) ro.observe(capsuleRowRef.current);
+    if (capsuleTrackMeasureRef.current) ro.observe(capsuleTrackMeasureRef.current);
+    if (capsuleSearchWrapperRef.current) ro.observe(capsuleSearchWrapperRef.current);
+    return () => ro.disconnect();
+  }, [checkCapsuleLayout, track, showCompactSearchBtn, extraControlsOpen]);
 
   // Interactive seek bar state (always enabled even without Spotify)
   const seekBarRef = useRef<HTMLDivElement | null>(null);
@@ -1392,7 +1324,7 @@ export const AppView: React.FC<AppViewProps> = ({
       : 'pointer-events-none opacity-0 transition-opacity duration-[600ms] ease-out'
     : controlsTransitionClass;
 
-  const renderSourcePicker = () => (
+  const renderSourceButton = () => (
     <div ref={sourcePickerRef} className="relative shrink-0">
       <button
         type="button"
@@ -1414,90 +1346,92 @@ export const AppView: React.FC<AppViewProps> = ({
           size={Math.round(15 * playerScale)}
         />
       </button>
-
-      {sourceMenuOpen && (
-        <div
-          role="menu"
-          aria-label="Choisir la source de lecture"
-          className="absolute bottom-full left-0 z-50 mb-3 w-[276px] overflow-hidden rounded-[16px] border border-white/15 bg-[#101218]/92 p-1.5 shadow-[0_18px_48px_rgba(0,0,0,0.65)] backdrop-blur-2xl"
-        >
-          <div className="space-y-0.5">
-            {buildSourceOptions(sources, settings.source).map((opt) => {
-              const selected = (settings.source.trim() || 'auto') === opt.value;
-              return (
-                <button
-                  key={opt.value}
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={selected}
-                  onClick={() => {
-                    updateSettings((prev) => ({
-                      ...prev,
-                      source: opt.value,
-                    }));
-                    setSourceMenuOpen(false);
-                  }}
-                  className={`flex w-full cursor-pointer items-center gap-2 rounded-[10px] px-2.5 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/35 ${
-                    selected
-                      ? 'bg-white/[0.12] text-white'
-                      : 'text-white/80 hover:bg-white/[0.07] hover:text-white'
-                  }`}
-                >
-                  <span className="flex h-4 w-4 shrink-0 items-center justify-center">
-                    {selected && <CheckIcon size={13} className="text-white" />}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
-                      <span className="truncate text-[12.5px] font-medium leading-tight">
-                        {opt.label}
-                      </span>
-                      {opt.isActive && (
-                        <span
-                          title="Lecteur suivi"
-                          className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#34D399]"
-                          style={{ boxShadow: '0 0 6px #34D399' }}
-                        />
-                      )}
-                      {opt.isClosed && (
-                        <span className="shrink-0 rounded bg-white/[0.08] px-1.5 py-0.5 text-[10px] leading-none text-white/50">
-                          Fermé
-                        </span>
-                      )}
-                    </div>
-                    {opt.subtitle && (
-                      <p className="mt-0.5 truncate text-[11px] leading-snug text-white/50">
-                        {opt.subtitle}
-                      </p>
-                    )}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-
-          {sources.items.length === 0 && (
-            <p className="px-2.5 pb-1 pt-1.5 text-[11px] leading-snug text-white/45">
-              Aucun lecteur ouvert
-            </p>
-          )}
-
-          <div className="my-1.5 h-px bg-white/10" />
-
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => {
-              setSourceMenuOpen(false);
-              openSettingsAt('general', 'source');
-            }}
-            className="flex w-full cursor-pointer items-center rounded-[10px] px-2.5 py-2 text-left text-[12px] text-white/75 transition-colors hover:bg-white/[0.07] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/35"
-          >
-            <span className="pl-6">Réglages des sources…</span>
-          </button>
-        </div>
-      )}
     </div>
   );
+
+  const renderSourceMenu = () =>
+    sourceMenuOpen ? (
+      <div
+        ref={sourceMenuRef}
+        role="menu"
+        aria-label="Choisir la source de lecture"
+        className="absolute bottom-full left-0 z-50 mb-3 w-[276px] overflow-hidden rounded-[16px] border border-white/15 bg-[#101218]/92 p-1.5 shadow-[0_18px_48px_rgba(0,0,0,0.65)] backdrop-blur-2xl"
+      >
+        <div className="space-y-0.5">
+          {buildSourceOptions(sources, settings.source).map((opt) => {
+            const selected = (settings.source.trim() || 'auto') === opt.value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                role="menuitemradio"
+                aria-checked={selected}
+                onClick={() => {
+                  updateSettings((prev) => ({
+                    ...prev,
+                    source: opt.value,
+                  }));
+                  setSourceMenuOpen(false);
+                }}
+                className={`flex w-full cursor-pointer items-center gap-2 rounded-[10px] px-2.5 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/35 ${
+                  selected
+                    ? 'bg-white/[0.12] text-white'
+                    : 'text-white/80 hover:bg-white/[0.07] hover:text-white'
+                }`}
+              >
+                <span className="flex h-4 w-4 shrink-0 items-center justify-center">
+                  {selected && <CheckIcon size={13} className="text-white" />}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <span className="truncate text-[12.5px] font-medium leading-tight">
+                      {opt.label}
+                    </span>
+                    {opt.isActive && (
+                      <span
+                        title="Lecteur suivi"
+                        className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#34D399]"
+                        style={{ boxShadow: '0 0 6px #34D399' }}
+                      />
+                    )}
+                    {opt.isClosed && (
+                      <span className="shrink-0 rounded bg-white/[0.08] px-1.5 py-0.5 text-[10px] leading-none text-white/50">
+                        Fermé
+                      </span>
+                    )}
+                  </div>
+                  {opt.subtitle && (
+                    <p className="mt-0.5 truncate text-[11px] leading-snug text-white/50">
+                      {opt.subtitle}
+                    </p>
+                  )}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        {sources.items.length === 0 && (
+          <p className="px-2.5 pb-1 pt-1.5 text-[11px] leading-snug text-white/45">
+            Aucun lecteur ouvert
+          </p>
+        )}
+
+        <div className="my-1.5 h-px bg-white/10" />
+
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            setSourceMenuOpen(false);
+            openSettingsAt('general', 'source');
+          }}
+          className="flex w-full cursor-pointer items-center rounded-[10px] px-2.5 py-2 text-left text-[12px] text-white/75 transition-colors hover:bg-white/[0.07] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/35"
+        >
+          <span className="pl-6">Réglages des sources…</span>
+        </button>
+      </div>
+    ) : null;
 
   const resetContainerScroll = useCallback((e: React.UIEvent<HTMLDivElement>) => {
     const el = e.currentTarget;
@@ -1843,7 +1777,7 @@ export const AppView: React.FC<AppViewProps> = ({
       />
 
       {/* Compact floating search input when the capsule shows only the round search button */}
-      {searchOpen && (!track ? viewportWidth < 1100 : capsulePlan.showCompactSearchBtn) && (
+      {searchOpen && showCompactSearchBtn && (
         <div
           className="absolute inset-x-0 z-50 flex justify-center px-6"
           style={{ bottom: `${aboveCapsuleBottomPx}px` }}
@@ -1906,6 +1840,9 @@ export const AppView: React.FC<AppViewProps> = ({
         onOpenSpotifySettings={() => openSettingsAt('general', 'spotify')}
         onMenuOpenChange={setListenMenuOpen}
         onSetOpen={setLeftPanelOpen}
+        collapsed={leftPanelCollapsed}
+        onToggleCollapsed={toggleLeftPanelCollapsed}
+        panelSize={leftPanelSize}
       />
 
       {/* Right Glass Drawer: SidePanelContent (360px) */}
@@ -1988,9 +1925,9 @@ export const AppView: React.FC<AppViewProps> = ({
         )}
       </div>
 
-      {/* Layer 7: One-row Glass Capsule Player (stays sharp above search veil) */}
+      {/* Layer 7: One-row Glass Capsule Player (stays sharp above search veil; w-full so maxWidth 92% uses window width) */}
       <div
-        className={`pointer-events-none absolute z-[45] flex justify-center ${elementTransitionClass}`}
+        className={`pointer-events-none absolute z-[45] flex w-full justify-center ${elementTransitionClass}`}
         style={{
           left: layout.capsule.leftCss,
           top: layout.capsule.topCss,
@@ -2005,549 +1942,562 @@ export const AppView: React.FC<AppViewProps> = ({
         {!track ? (
           <div
             ref={capsuleOuterRef}
-            className="lazyice-glass pointer-events-auto relative flex items-center justify-between overflow-visible"
+            className="lazyice-glass pointer-events-auto relative overflow-visible"
             style={{
               borderRadius: pxScale(30),
               height: `${layout.capsule.heightPx}px`,
-              paddingInline: pxScale(10),
-              gap: pxScale(10),
               width: 'max-content',
-              minWidth: '540px',
+              minWidth: 'min(540px, 92%)',
               maxWidth: 'min(980px, 92%)',
             }}
           >
-            {renderSourcePicker()}
-
             <div
-              className="relative hidden shrink-0 items-center min-[1100px]:flex"
-              style={{ width: pxScale(176) }}
+              ref={capsuleRowRef}
+              className="flex h-full w-full min-w-0 items-center justify-between overflow-hidden"
+              style={{
+                paddingInline: pxScale(10),
+                gap: pxScale(10),
+              }}
             >
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute flex items-center text-white/45"
-                style={{ left: pxScale(12) }}
-              >
-                <SearchIcon size={Math.round(13 * playerScale)} />
-              </span>
-              <input
-                ref={searchInputRef}
-                type="text"
-                value={searchQuery}
-                onFocus={() => setSearchOpen(true)}
-                onChange={(e) => {
-                  setSearchQuery(e.target.value);
-                  if (!searchOpen) setSearchOpen(true);
-                }}
-                placeholder="Rechercher"
-                aria-label="Rechercher sur Spotify"
-                style={{
-                  height: pxScale(34),
-                  paddingLeft: pxScale(32),
-                  paddingRight: pxScale(44),
-                  fontSize: `${(12 * playerScale).toFixed(1)}px`,
-                }}
-                className="w-full rounded-full border border-white/10 bg-white/[0.06] text-white placeholder:text-white/40 transition-colors focus:border-white/25 focus:bg-white/[0.1] focus:outline-none"
-              />
-              {searchQuery ? (
+              {renderSourceButton()}
+
+              {!showCompactSearchBtn ? (
+                <div
+                  ref={capsuleSearchWrapperRef}
+                  className="relative flex items-center overflow-hidden"
+                  style={{
+                    flex: `0 1 ${pxScale(176)}`,
+                    minWidth: pxScale(34),
+                    flexShrink: 100,
+                  }}
+                >
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute flex items-center text-white/45"
+                    style={{ left: pxScale(12) }}
+                  >
+                    <SearchIcon size={Math.round(13 * playerScale)} />
+                  </span>
+                  <input
+                    ref={searchInputRef}
+                    type="text"
+                    size={1}
+                    value={searchQuery}
+                    onFocus={() => setSearchOpen(true)}
+                    onChange={(e) => {
+                      setSearchQuery(e.target.value);
+                      if (!searchOpen) setSearchOpen(true);
+                    }}
+                    placeholder="Rechercher"
+                    aria-label="Rechercher sur Spotify"
+                    style={{
+                      height: pxScale(34),
+                      paddingLeft: pxScale(32),
+                      paddingRight: searchQuery
+                        ? pxScale(26)
+                        : showSearchHint
+                          ? pxScale(44)
+                          : pxScale(10),
+                      fontSize: `${(12 * playerScale).toFixed(1)}px`,
+                    }}
+                    className="w-full min-w-0 rounded-full border border-white/10 bg-white/[0.06] text-white placeholder:text-white/40 transition-colors focus:border-white/25 focus:bg-white/[0.1] focus:outline-none"
+                  />
+                  {searchQuery ? (
+                    <button
+                      type="button"
+                      aria-label="Effacer la recherche"
+                      onClick={() => {
+                        setSearchQuery('');
+                        clearSearch();
+                        searchInputRef.current?.focus();
+                      }}
+                      style={{
+                        right: pxScale(8),
+                        width: pxScale(20),
+                        height: pxScale(20),
+                      }}
+                      className="absolute flex cursor-pointer items-center justify-center rounded-full text-white/50 hover:bg-white/10 hover:text-white"
+                    >
+                      <CloseIcon size={Math.round(10 * playerScale)} />
+                    </button>
+                  ) : (
+                    showSearchHint && (
+                      <span
+                        style={{
+                          right: pxScale(10),
+                          fontSize: `${(9.5 * playerScale).toFixed(1)}px`,
+                        }}
+                        className="pointer-events-none absolute tracking-wide text-white/30"
+                      >
+                        Ctrl+K
+                      </span>
+                    )
+                  )}
+                </div>
+              ) : (
                 <button
                   type="button"
-                  aria-label="Effacer la recherche"
-                  onClick={() => {
-                    setSearchQuery('');
-                    clearSearch();
-                    searchInputRef.current?.focus();
-                  }}
-                  style={{
-                    right: pxScale(8),
-                    width: pxScale(20),
-                    height: pxScale(20),
-                  }}
-                  className="absolute flex cursor-pointer items-center justify-center rounded-full text-white/50 hover:bg-white/10 hover:text-white"
+                  onClick={() => setSearchOpen(true)}
+                  aria-label="Rechercher sur Spotify"
+                  title="Rechercher (Ctrl+K)"
+                  style={{ width: pxScale(34), height: pxScale(34) }}
+                  className="flex shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/10 bg-white/[0.06] text-white/75 transition-colors hover:bg-white/12 hover:text-white"
                 >
-                  <CloseIcon size={Math.round(10 * playerScale)} />
+                  <SearchIcon size={Math.round(14 * playerScale)} />
                 </button>
-              ) : (
-                <span
-                  style={{
-                    right: pxScale(10),
-                    fontSize: `${(9.5 * playerScale).toFixed(1)}px`,
-                  }}
-                  className="pointer-events-none absolute tracking-wide text-white/30"
-                >
-                  Ctrl+K
-                </span>
               )}
             </div>
 
-            <button
-              type="button"
-              onClick={() => setSearchOpen(true)}
-              aria-label="Rechercher sur Spotify"
-              title="Rechercher (Ctrl+K)"
-              style={{ width: pxScale(34), height: pxScale(34) }}
-              className="flex shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/10 bg-white/[0.06] text-white/75 transition-colors hover:bg-white/12 hover:text-white min-[1100px]:hidden"
-            >
-              <SearchIcon size={Math.round(14 * playerScale)} />
-            </button>
+            {renderSourceMenu()}
           </div>
         ) : (
+          <div
+            ref={capsuleOuterRef}
+            onMouseEnter={() => setCapsuleHovered(true)}
+            onMouseLeave={() => setCapsuleHovered(false)}
+            onFocus={(e) => {
+              if (e.target !== searchInputRef.current) {
+                setCapsuleFocused(true);
+              }
+            }}
+            onBlur={(e) => {
+              const nextTarget = e.relatedTarget as Node | null;
+              if (!e.currentTarget.contains(nextTarget) || nextTarget === searchInputRef.current) {
+                setCapsuleFocused(false);
+              }
+            }}
+            className="lazyice-glass pointer-events-auto relative overflow-visible"
+            style={{
+              borderRadius: pxScale(30),
+              height: `${layout.capsule.heightPx}px`,
+              width: 'max-content',
+              minWidth: 'min(540px, 92%)',
+              maxWidth: 'min(980px, 92%)',
+            }}
+          >
+            {/* Hidden unconstrained mirror to measure the natural longer width of title / artist */}
             <div
-              ref={capsuleOuterRef}
-              onMouseEnter={() => setCapsuleHovered(true)}
-              onMouseLeave={() => setCapsuleHovered(false)}
-              onFocus={(e) => {
-                if (e.target !== searchInputRef.current) {
-                  setCapsuleFocused(true);
-                }
-              }}
-              onBlur={(e) => {
-                const nextTarget = e.relatedTarget as Node | null;
-                if (!e.currentTarget.contains(nextTarget) || nextTarget === searchInputRef.current) {
-                  setCapsuleFocused(false);
-                }
-              }}
-              className="lazyice-glass pointer-events-auto relative flex items-center justify-between overflow-visible pb-[3px]"
+              ref={capsuleTrackMeasureRef}
+              aria-hidden="true"
+              className="pointer-events-none invisible fixed left-0 top-0 -z-10 flex w-max flex-col justify-center"
+            >
+              <div
+                className="whitespace-nowrap font-semibold leading-tight"
+                style={{ fontSize: `${(13.5 * playerScale).toFixed(1)}px` }}
+              >
+                {track.title}
+              </div>
+              <div
+                className="mt-0.5 whitespace-nowrap leading-tight"
+                style={{ fontSize: `${(11.5 * playerScale).toFixed(1)}px` }}
+              >
+                {track.artist || sourceLabel}
+              </div>
+            </div>
+
+            {/* Inner flex row (overflow-hidden so nothing ever sticks out; progress bar and popovers sit outside) */}
+            <div
+              ref={capsuleRowRef}
+              className="flex h-full w-full min-w-0 items-center justify-between overflow-hidden pb-[3px]"
               style={{
-                borderRadius: pxScale(30),
-                height: `${layout.capsule.heightPx}px`,
-                paddingInline: `${capsulePlan.padX}px`,
-                gap: `${capsulePlan.gapPx}px`,
-                width:
-                  capsulePlan.targetCapsuleW !== null
-                    ? `${capsulePlan.targetCapsuleW}px`
-                    : 'max-content',
-                minWidth: `${capsulePlan.minCapW}px`,
-                maxWidth: 'min(980px, 92%)',
-                transition: 'width 300ms ease-out',
+                paddingInline: pxScale(10),
+                gap: pxScale(10),
               }}
             >
-              {/* 1 & 2. Source button + Transport group */}
-              <div
-                ref={capsuleLeftRef}
-                className="relative z-10 flex shrink-0 items-center"
-                style={{ gap: `${capsulePlan.gapPx}px` }}
-              >
-                {renderSourcePicker()}
+              {/* 1. Source button (shrink-0) */}
+              {renderSourceButton()}
 
-                <div className="flex shrink-0 items-center gap-0.5">
-                  <button
-                    type="button"
-                    aria-label="Morceau précédent"
-                    onClick={() => sendCommand('previous')}
-                    style={{ width: pxScale(32), height: pxScale(32) }}
-                    className="flex shrink-0 cursor-pointer items-center justify-center rounded-full text-white/80 transition-all hover:bg-white/10 hover:text-white active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
-                  >
-                    <PreviousIcon size={Math.round(16 * playerScale)} />
-                  </button>
+              {/* 2. Transport buttons (shrink-0) */}
+              <div className="flex shrink-0 items-center gap-0.5">
+                <button
+                  type="button"
+                  aria-label="Morceau précédent"
+                  onClick={() => sendCommand('previous')}
+                  style={{ width: pxScale(32), height: pxScale(32) }}
+                  className="flex shrink-0 cursor-pointer items-center justify-center rounded-full text-white/80 transition-all hover:bg-white/10 hover:text-white active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+                >
+                  <PreviousIcon size={Math.round(16 * playerScale)} />
+                </button>
 
-                  <button
-                    type="button"
-                    aria-label={playing ? 'Pause' : 'Lecture'}
-                    onClick={() => sendCommand('toggle')}
-                    style={{ width: pxScale(42), height: pxScale(42) }}
-                    className="relative flex shrink-0 cursor-pointer items-center justify-center rounded-full bg-white text-[#0b0c10] shadow-[0_6px_18px_rgba(0,0,0,0.45)] transition-transform hover:scale-105 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+                <button
+                  type="button"
+                  aria-label={playing ? 'Pause' : 'Lecture'}
+                  onClick={() => sendCommand('toggle')}
+                  style={{ width: pxScale(42), height: pxScale(42) }}
+                  className="relative flex shrink-0 cursor-pointer items-center justify-center rounded-full bg-white text-[#0b0c10] shadow-[0_6px_18px_rgba(0,0,0,0.45)] transition-transform hover:scale-105 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+                >
+                  <span
+                    className={`absolute transition-all duration-200 ${
+                      playing ? 'scale-100 opacity-100' : 'scale-75 opacity-0'
+                    }`}
                   >
-                    <span
-                      className={`absolute transition-all duration-200 ${
-                        playing ? 'scale-100 opacity-100' : 'scale-75 opacity-0'
-                      }`}
-                    >
-                      <PauseIcon size={Math.round(18 * playerScale)} />
-                    </span>
-                    <span
-                      className={`absolute translate-x-[1px] transition-all duration-200 ${
-                        playing ? 'scale-75 opacity-0' : 'scale-100 opacity-100'
-                      }`}
-                    >
-                      <PlayIcon size={Math.round(18 * playerScale)} />
-                    </span>
-                  </button>
+                    <PauseIcon size={Math.round(18 * playerScale)} />
+                  </span>
+                  <span
+                    className={`absolute translate-x-[1px] transition-all duration-200 ${
+                      playing ? 'scale-75 opacity-0' : 'scale-100 opacity-100'
+                    }`}
+                  >
+                    <PlayIcon size={Math.round(18 * playerScale)} />
+                  </span>
+                </button>
 
-                  <button
-                    type="button"
-                    aria-label="Morceau suivant"
-                    onClick={() => sendCommand('next')}
-                    style={{ width: pxScale(32), height: pxScale(32) }}
-                    className="flex shrink-0 cursor-pointer items-center justify-center rounded-full text-white/80 transition-all hover:bg-white/10 hover:text-white active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
-                  >
-                    <NextIcon size={Math.round(16 * playerScale)} />
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  aria-label="Morceau suivant"
+                  onClick={() => sendCommand('next')}
+                  style={{ width: pxScale(32), height: pxScale(32) }}
+                  className="flex shrink-0 cursor-pointer items-center justify-center rounded-full text-white/80 transition-all hover:bg-white/10 hover:text-white active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+                >
+                  <NextIcon size={Math.round(16 * playerScale)} />
+                </button>
               </div>
 
-              {/* Hidden unconstrained mirror to measure the longer of title and artist */}
+              {/* 3a. Cover (shrink-0) */}
               <div
-                ref={capsuleTrackMeasureRef}
-                aria-hidden="true"
-                className="pointer-events-none invisible fixed left-0 top-0 -z-10 flex w-max flex-col justify-center"
+                className="shrink-0 overflow-hidden border border-white/10 bg-white/[0.06]"
+                style={{
+                  width: pxScale(38),
+                  height: pxScale(38),
+                  borderRadius: pxScale(9),
+                }}
+              >
+                {track.cover && !failedCovers[`bar-${track.cover}`] ? (
+                  <img
+                    src={track.cover}
+                    alt={track.title}
+                    referrerPolicy="no-referrer"
+                    onError={() => markCoverFailed(`bar-${track.cover}`)}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <div className="flex h-full w-full items-center justify-center">
+                    <MusicNoteIcon size={Math.round(16 * playerScale)} className="text-white/45" />
+                  </div>
+                )}
+              </div>
+
+              {/* 3b. Title / artist (flex: 0 1 auto, natural width up to 380*s, min min(natural, 140*s), shrink 1) */}
+              <div
+                className="flex flex-col justify-center overflow-hidden"
+                style={{
+                  flex: '0 1 auto',
+                  flexShrink: 1,
+                  width:
+                    naturalTitleW > 0
+                      ? `${Math.min(
+                          forceTitleMin
+                            ? Math.round(140 * playerScale)
+                            : Math.round(380 * playerScale),
+                          naturalTitleW
+                        )}px`
+                      : undefined,
+                  maxWidth: forceTitleMin ? pxScale(140) : pxScale(380),
+                  minWidth:
+                    naturalTitleW > 0
+                      ? `${Math.min(naturalTitleW, Math.round(140 * playerScale))}px`
+                      : undefined,
+                }}
               >
                 <div
-                  className="whitespace-nowrap font-semibold leading-tight"
+                  className="truncate font-semibold leading-tight text-white"
                   style={{ fontSize: `${(13.5 * playerScale).toFixed(1)}px` }}
+                  title={track.title}
                 >
                   {track.title}
                 </div>
                 <div
-                  className="mt-0.5 whitespace-nowrap leading-tight"
+                  className="mt-0.5 truncate leading-tight text-white/60"
                   style={{ fontSize: `${(11.5 * playerScale).toFixed(1)}px` }}
                 >
-                  {track.artist || sourceLabel}
-                </div>
-              </div>
-
-              {/* 3. Cover + title / artist (flex: 0 0 auto, fitted to longer of title/artist, max 380px * scale) + 4. Expandable extra controls */}
-              <div className="flex shrink-0 items-center">
-                <div
-                  className="flex shrink-0 items-center"
-                  style={{ gap: `${capsulePlan.gapPx}px` }}
-                >
-                  <div
-                    className="shrink-0 overflow-hidden border border-white/10 bg-white/[0.06]"
-                    style={{
-                      width: `${capsulePlan.coverW}px`,
-                      height: `${capsulePlan.coverW}px`,
-                      borderRadius: pxScale(9),
-                    }}
-                  >
-                    {track.cover && !failedCovers[`bar-${track.cover}`] ? (
-                      <img
-                        src={track.cover}
-                        alt={track.title}
-                        referrerPolicy="no-referrer"
-                        onError={() => markCoverFailed(`bar-${track.cover}`)}
-                        className="h-full w-full object-cover"
-                      />
-                    ) : (
-                      <div className="flex h-full w-full items-center justify-center">
-                        <MusicNoteIcon size={Math.round(16 * playerScale)} className="text-white/45" />
-                      </div>
-                    )}
-                  </div>
-
-                  <div
-                    className="flex flex-col justify-center overflow-hidden"
-                    style={{
-                      flex: '0 0 auto',
-                      width: capsulePlan.measuredReady ? `${capsulePlan.titleTextW}px` : 'auto',
-                      maxWidth: pxScale(380),
-                      minWidth: capsulePlan.measuredReady
-                        ? `${Math.min(
-                            capsulePlan.desiredTitleTextW,
-                            Math.round(140 * playerScale)
-                          )}px`
-                        : undefined,
-                      transition: 'width 300ms ease-out',
-                    }}
-                  >
-                    <div
-                      className="truncate font-semibold leading-tight text-white"
-                      style={{ fontSize: `${(13.5 * playerScale).toFixed(1)}px` }}
-                      title={track.title}
-                    >
-                      {track.title}
-                    </div>
-                    <div
-                      className="mt-0.5 truncate leading-tight text-white/60"
-                      style={{ fontSize: `${(11.5 * playerScale).toFixed(1)}px` }}
-                    >
-                      {track.artist ? (
-                        currentArtistId ? (
-                          <button
-                            type="button"
-                            onClick={() => handleOpenArtist(currentArtistId)}
-                            title={`Ouvrir la page de ${track.artist}`}
-                            className="max-w-full cursor-pointer truncate align-bottom underline-offset-2 decoration-white/50 transition-colors hover:text-white hover:underline focus-visible:outline-none focus-visible:underline"
-                          >
-                            {track.artist}
-                          </button>
-                        ) : (
-                          <span>{track.artist}</span>
-                        )
-                      ) : (
-                        <span>{sourceLabel}</span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                {/* 4. Extra controls group (heart, shuffle, repeat, volume + scaled slider, devices) */}
-                {hasExtraControls && (
-                  <div
-                    aria-hidden={!extraControlsOpen}
-                    className={`grid shrink-0 transition-[grid-template-columns,opacity,padding-left] duration-300 ease-out ${
-                      extraControlsOpen
-                        ? 'grid-cols-[1fr] opacity-100'
-                        : 'pointer-events-none grid-cols-[0fr] pl-0 opacity-0'
-                    }`}
-                    style={extraControlsOpen ? { paddingLeft: `${capsulePlan.gapPx}px` } : undefined}
-                  >
-                    <div
-                      ref={capsuleExtraInnerRef}
-                      className={`flex min-w-0 items-center ${
-                        devicePickerOpen ? 'overflow-visible' : 'overflow-hidden'
-                      } ${extraControlsOpen ? 'visible' : 'invisible'}`}
-                      style={{ gap: pxScale(6) }}
-                    >
-                      {isSpotifyConnected && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => toggleLike()}
-                            aria-label={playback.liked ? 'Retirer des favoris' : "J'aime"}
-                            title={playback.liked ? 'Retirer des favoris' : "J'aime"}
-                            className="flex shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
-                            style={{
-                              width: pxScale(32),
-                              height: pxScale(32),
-                              color: playback.liked ? dominantColor : 'rgba(255,255,255,0.55)',
-                            }}
-                          >
-                            <HeartIcon size={Math.round(15 * playerScale)} filled={playback.liked} />
-                          </button>
-
-                          <button
-                            type="button"
-                            aria-label="Lecture aléatoire"
-                            title="Lecture aléatoire"
-                            aria-pressed={playback.shuffle}
-                            onClick={() => setShuffle(!playback.shuffle)}
-                            className="flex shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
-                            style={{
-                              width: pxScale(32),
-                              height: pxScale(32),
-                              color: playback.shuffle ? dominantColor : 'rgba(255,255,255,0.55)',
-                            }}
-                          >
-                            <ShuffleIcon size={Math.round(15 * playerScale)} />
-                          </button>
-
-                          <button
-                            type="button"
-                            aria-label="Répéter"
-                            title="Répéter"
-                            onClick={cycleRepeat}
-                            className="flex shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
-                            style={{
-                              width: pxScale(32),
-                              height: pxScale(32),
-                              color:
-                                playback.repeat !== 'off' ? dominantColor : 'rgba(255,255,255,0.55)',
-                            }}
-                          >
-                            <RepeatIcon size={Math.round(15 * playerScale)} mode={playback.repeat} />
-                          </button>
-                        </>
-                      )}
-
-                      <VolumeSlider
-                        value={volumeState.value}
-                        muted={volumeState.muted}
-                        available={volumeState.available}
-                        dominantColor={dominantColor}
-                        onChangeVolume={setVolume}
-                        onToggleMuted={setVolumeMuted}
-                        iconSize={Math.round(14 * playerScale)}
-                        sliderWidthPx={capsulePlan.volWRendered}
-                        trackHeightClass="h-[3px]"
-                        thumbSizeClass="h-2 w-2"
-                        sliderContainerHeightClass="h-4"
-                        gapClass="gap-1.5"
-                        wrapperClassName="pl-0.5"
-                        ariaLabel="Volume"
-                      />
-
-                      {isSpotifyConnected && (
-                        <SpotifyDevicePicker
-                          dominantColor={dominantColor}
-                          buttonSizePx={Math.round(32 * playerScale)}
-                          iconSizePx={Math.round(15 * playerScale)}
-                          onOpenChange={setDevicePickerOpen}
-                        />
-                      )}
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* 5 & 6. Always-visible view toggle + Search field (shrinks first down to 34px*scale round button) */}
-              <div
-                ref={capsuleRightRef}
-                className="flex shrink-0 items-center"
-                style={{ gap: `${capsulePlan.gapPx}px` }}
-              >
-                <button
-                  ref={capsuleViewBtnRef}
-                  type="button"
-                  onClick={toggleAppView}
-                  aria-label={
-                    effectiveView === 'lyrics'
-                      ? 'Afficher les pochettes'
-                      : 'Afficher les paroles'
-                  }
-                  title={
-                    effectiveView === 'lyrics'
-                      ? 'Afficher les pochettes'
-                      : 'Afficher les paroles'
-                  }
-                  aria-pressed={effectiveView === 'lyrics'}
-                  style={{ width: pxScale(34), height: pxScale(34) }}
-                  className={`flex shrink-0 cursor-pointer items-center justify-center rounded-full border backdrop-blur-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 ${
-                    effectiveView === 'lyrics'
-                      ? 'border-white/25 bg-white/18 text-white'
-                      : 'border-white/12 bg-white/[0.08] text-white/75 hover:bg-white/[0.15] hover:text-white'
-                  }`}
-                >
-                  <SpeechBubbleIcon size={Math.round(15 * playerScale)} />
-                </button>
-
-                {!capsulePlan.showCompactSearchBtn ? (
-                  <div
-                    className="relative flex shrink-0 items-center"
-                    style={{ width: `${capsulePlan.searchW}px`, transition: 'width 300ms ease-out' }}
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="pointer-events-none absolute flex items-center text-white/45"
-                      style={{ left: pxScale(10) }}
-                    >
-                      <SearchIcon size={Math.round(12.5 * playerScale)} />
-                    </span>
-                    <input
-                      ref={searchInputRef}
-                      type="text"
-                      value={searchQuery}
-                      onFocus={() => {
-                        setSearchInputFocused(true);
-                        setSearchOpen(true);
-                      }}
-                      onBlur={() => setSearchInputFocused(false)}
-                      onChange={(e) => {
-                        setSearchQuery(e.target.value);
-                        if (!searchOpen) setSearchOpen(true);
-                      }}
-                      placeholder="Rechercher"
-                      aria-label="Rechercher sur Spotify"
-                      style={{
-                        height: pxScale(34),
-                        paddingLeft: pxScale(28),
-                        paddingRight: searchQuery
-                          ? pxScale(26)
-                          : capsulePlan.showSearchHint
-                          ? pxScale(44)
-                          : pxScale(10),
-                        fontSize: `${(12 * playerScale).toFixed(1)}px`,
-                      }}
-                      className="w-full min-w-0 rounded-full border border-white/10 bg-white/[0.06] text-white placeholder:text-white/40 transition-colors focus:border-white/25 focus:bg-white/[0.1] focus:outline-none"
-                    />
-                    {searchQuery ? (
+                  {track.artist ? (
+                    currentArtistId ? (
                       <button
                         type="button"
-                        aria-label="Effacer la recherche"
-                        onClick={() => {
-                          setSearchQuery('');
-                          clearSearch();
-                          searchInputRef.current?.focus();
-                        }}
-                        style={{
-                          right: pxScale(6),
-                          width: pxScale(20),
-                          height: pxScale(20),
-                        }}
-                        className="absolute flex cursor-pointer items-center justify-center rounded-full text-white/50 hover:bg-white/10 hover:text-white"
+                        onClick={() => handleOpenArtist(currentArtistId)}
+                        title={`Ouvrir la page de ${track.artist}`}
+                        className="max-w-full cursor-pointer truncate align-bottom underline-offset-2 decoration-white/50 transition-colors hover:text-white hover:underline focus-visible:outline-none focus-visible:underline"
                       >
-                        <CloseIcon size={Math.round(10 * playerScale)} />
+                        {track.artist}
                       </button>
                     ) : (
-                      capsulePlan.showSearchHint && (
-                        <span
-                          style={{
-                            right: pxScale(10),
-                            fontSize: `${(9.5 * playerScale).toFixed(1)}px`,
-                          }}
-                          className="pointer-events-none absolute tracking-wide text-white/30"
-                        >
-                          Ctrl+K
-                        </span>
-                      )
-                    )}
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setSearchOpen((prev) => !prev)}
-                    aria-label="Rechercher sur Spotify"
-                    title="Rechercher (Ctrl+K)"
-                    style={{ width: pxScale(34), height: pxScale(34) }}
-                    className="flex shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/10 bg-white/[0.06] text-white/75 transition-colors hover:bg-white/12 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
-                  >
-                    <SearchIcon size={Math.round(14 * playerScale)} />
-                  </button>
-                )}
+                      <span>{track.artist}</span>
+                    )
+                  ) : (
+                    <span>{sourceLabel}</span>
+                  )}
+                </div>
               </div>
 
-              {/* Progress line along bottom inner edge (inset 22px, 6px above edge, 2px -> 4px on hover) */}
-              <div
-                ref={seekBarRef}
-                role="slider"
-                aria-label="Position de lecture"
-                aria-valuemin={0}
-                aria-valuemax={Math.round(durationMs / 1000)}
-                aria-valuenow={elapsedSec}
-                onPointerDown={handleSeekPointerDown}
-                onPointerMove={handleSeekPointerMove}
-                onPointerUp={handleSeekPointerUp}
-                onPointerLeave={handleSeekPointerLeave}
-                className="group absolute bottom-[1px] left-[22px] right-[22px] z-20 flex h-[12px] cursor-pointer touch-none items-center"
-              >
-                {/* Elapsed / total times (11px tabular, 55% white) shown on hover just above the two ends */}
-                <span
-                  className={`pointer-events-none absolute bottom-[12px] left-0 rounded bg-[#0a0b10]/85 px-1 py-[1px] text-[11px] tabular-nums leading-none text-white/55 backdrop-blur-md transition-opacity duration-200 ${
-                    isSeeking ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
-                  }`}
-                >
-                  {formatTimeMs(elapsedSec * 1000)}
-                </span>
-                <span
-                  className={`pointer-events-none absolute bottom-[12px] right-0 rounded bg-[#0a0b10]/85 px-1 py-[1px] text-[11px] tabular-nums leading-none text-white/55 backdrop-blur-md transition-opacity duration-200 ${
-                    isSeeking ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
-                  }`}
-                >
-                  {formatTimeMs(durationMs)}
-                </span>
+              {/* 4. Extra controls (flat siblings in innerRow so flexbox shrink order applies globally) */}
+              {extraControlsOpen && (
+                <>
+                  {isSpotifyConnected && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => toggleLike()}
+                        aria-label={playback.liked ? 'Retirer des favoris' : "J'aime"}
+                        title={playback.liked ? 'Retirer des favoris' : "J'aime"}
+                        className="flex shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+                        style={{
+                          width: pxScale(32),
+                          height: pxScale(32),
+                          color: playback.liked ? dominantColor : 'rgba(255,255,255,0.55)',
+                        }}
+                      >
+                        <HeartIcon size={Math.round(15 * playerScale)} filled={playback.liked} />
+                      </button>
 
-                {hoverSeek && (
-                  <div
-                    className="pointer-events-none absolute -top-[28px] -translate-x-1/2 rounded-[6px] border border-white/15 bg-[#111216]/90 px-1.5 py-0.5 text-[10px] tabular-nums text-white/95 shadow-lg"
-                    style={{ left: `${hoverSeek.pct}%` }}
-                  >
-                    {formatTimeMs(hoverSeek.timeMs)}
-                  </div>
-                )}
+                      <button
+                        type="button"
+                        aria-label="Lecture aléatoire"
+                        title="Lecture aléatoire"
+                        aria-pressed={playback.shuffle}
+                        onClick={() => setShuffle(!playback.shuffle)}
+                        className="flex shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+                        style={{
+                          width: pxScale(32),
+                          height: pxScale(32),
+                          color: playback.shuffle ? dominantColor : 'rgba(255,255,255,0.55)',
+                        }}
+                      >
+                        <ShuffleIcon size={Math.round(15 * playerScale)} />
+                      </button>
 
-                <div
-                  className={`relative w-full overflow-hidden rounded-full bg-white/15 transition-all duration-150 ${
-                    isSeeking ? 'h-[4px]' : 'h-[2px] group-hover:h-[4px]'
-                  }`}
-                >
-                  <div
-                    ref={progressFillRef}
-                    className="h-full rounded-full"
-                    style={{
-                      width: '0%',
-                      backgroundColor: dominantColor,
-                      boxShadow: `0 0 8px ${hexWithAlpha(dominantColor, 0.6)}`,
-                    }}
+                      <button
+                        type="button"
+                        aria-label="Répéter"
+                        title="Répéter"
+                        onClick={cycleRepeat}
+                        className="flex shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+                        style={{
+                          width: pxScale(32),
+                          height: pxScale(32),
+                          color:
+                            playback.repeat !== 'off' ? dominantColor : 'rgba(255,255,255,0.55)',
+                        }}
+                      >
+                        <RepeatIcon size={Math.round(15 * playerScale)} mode={playback.repeat} />
+                      </button>
+                    </>
+                  )}
+
+                  <VolumeSlider
+                    value={volumeState.value}
+                    muted={volumeState.muted}
+                    available={volumeState.available}
+                    dominantColor={dominantColor}
+                    onChangeVolume={setVolume}
+                    onToggleMuted={setVolumeMuted}
+                    iconSize={Math.round(14 * playerScale)}
+                    sliderWidthPx={Math.round(80 * playerScale)}
+                    minSliderWidthPx={Math.round(48 * playerScale)}
+                    flexShrink={10}
+                    flexible
+                    trackHeightClass="h-[3px]"
+                    thumbSizeClass="h-2 w-2"
+                    sliderContainerHeightClass="h-4"
+                    gapClass="gap-1.5"
+                    wrapperClassName="pl-0.5"
+                    ariaLabel="Volume"
                   />
-                </div>
+
+                  {isSpotifyConnected && (
+                    <SpotifyDevicePicker
+                      dominantColor={dominantColor}
+                      buttonSizePx={Math.round(32 * playerScale)}
+                      iconSizePx={Math.round(15 * playerScale)}
+                      onOpenChange={setDevicePickerOpen}
+                      popoverPortalRef={capsuleOuterRef}
+                    />
+                  )}
+                </>
+              )}
+
+              {/* 5. Always-visible view toggle (shrink-0) */}
+              <button
+                type="button"
+                onClick={toggleAppView}
+                aria-label={
+                  effectiveView === 'lyrics'
+                    ? 'Afficher les pochettes'
+                    : 'Afficher les paroles'
+                }
+                title={
+                  effectiveView === 'lyrics'
+                    ? 'Afficher les pochettes'
+                    : 'Afficher les paroles'
+                }
+                aria-pressed={effectiveView === 'lyrics'}
+                style={{ width: pxScale(34), height: pxScale(34) }}
+                className={`flex shrink-0 cursor-pointer items-center justify-center rounded-full border backdrop-blur-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 ${
+                  effectiveView === 'lyrics'
+                    ? 'border-white/25 bg-white/18 text-white'
+                    : 'border-white/12 bg-white/[0.08] text-white/75 hover:bg-white/[0.15] hover:text-white'
+                }`}
+              >
+                <SpeechBubbleIcon size={Math.round(15 * playerScale)} />
+              </button>
+
+              {/* 6. Search field (flex: 0 1 176*s, min 34*s, shrink 100) or round button */}
+              {!showCompactSearchBtn ? (
                 <div
-                  ref={seekHandleRef}
-                  aria-hidden="true"
-                  className={`pointer-events-none absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow transition-opacity ${
-                    hoverSeek || isSeeking ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
-                  }`}
+                  ref={capsuleSearchWrapperRef}
+                  className="relative flex items-center overflow-hidden"
+                  style={{
+                    flex: `0 1 ${pxScale(176)}`,
+                    minWidth: pxScale(34),
+                    flexShrink: 100,
+                  }}
+                >
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute flex items-center text-white/45"
+                    style={{ left: pxScale(10) }}
+                  >
+                    <SearchIcon size={Math.round(12.5 * playerScale)} />
+                  </span>
+                  <input
+                    ref={searchInputRef}
+                    type="text"
+                    size={1}
+                    value={searchQuery}
+                    onFocus={() => {
+                      setSearchInputFocused(true);
+                      setSearchOpen(true);
+                    }}
+                    onBlur={() => setSearchInputFocused(false)}
+                    onChange={(e) => {
+                      setSearchQuery(e.target.value);
+                      if (!searchOpen) setSearchOpen(true);
+                    }}
+                    placeholder="Rechercher"
+                    aria-label="Rechercher sur Spotify"
+                    style={{
+                      height: pxScale(34),
+                      paddingLeft: pxScale(28),
+                      paddingRight: searchQuery
+                        ? pxScale(26)
+                        : showSearchHint
+                          ? pxScale(44)
+                          : pxScale(10),
+                      fontSize: `${(12 * playerScale).toFixed(1)}px`,
+                    }}
+                    className="w-full min-w-0 rounded-full border border-white/10 bg-white/[0.06] text-white placeholder:text-white/40 transition-colors focus:border-white/25 focus:bg-white/[0.1] focus:outline-none"
+                  />
+                  {searchQuery ? (
+                    <button
+                      type="button"
+                      aria-label="Effacer la recherche"
+                      onClick={() => {
+                        setSearchQuery('');
+                        clearSearch();
+                        searchInputRef.current?.focus();
+                      }}
+                      style={{
+                        right: pxScale(6),
+                        width: pxScale(20),
+                        height: pxScale(20),
+                      }}
+                      className="absolute flex cursor-pointer items-center justify-center rounded-full text-white/50 hover:bg-white/10 hover:text-white"
+                    >
+                      <CloseIcon size={Math.round(10 * playerScale)} />
+                    </button>
+                  ) : (
+                    showSearchHint && (
+                      <span
+                        style={{
+                          right: pxScale(10),
+                          fontSize: `${(9.5 * playerScale).toFixed(1)}px`,
+                        }}
+                        className="pointer-events-none absolute tracking-wide text-white/30"
+                      >
+                        Ctrl+K
+                      </span>
+                    )
+                  )}
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setSearchOpen((prev) => !prev)}
+                  aria-label="Rechercher sur Spotify"
+                  title="Rechercher (Ctrl+K)"
+                  style={{ width: pxScale(34), height: pxScale(34) }}
+                  className="flex shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/10 bg-white/[0.06] text-white/75 transition-colors hover:bg-white/12 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+                >
+                  <SearchIcon size={Math.round(14 * playerScale)} />
+                </button>
+              )}
+            </div>
+
+            {/* Source popover outside inner overflow-hidden row */}
+            {renderSourceMenu()}
+
+            {/* Progress line outside inner overflow-hidden row (inset 22px, 6px above edge, 2px -> 4px on hover) */}
+            <div
+              ref={seekBarRef}
+              role="slider"
+              aria-label="Position de lecture"
+              aria-valuemin={0}
+              aria-valuemax={Math.round(durationMs / 1000)}
+              aria-valuenow={elapsedSec}
+              onPointerDown={handleSeekPointerDown}
+              onPointerMove={handleSeekPointerMove}
+              onPointerUp={handleSeekPointerUp}
+              onPointerLeave={handleSeekPointerLeave}
+              className="group absolute bottom-[1px] left-[22px] right-[22px] z-20 flex h-[12px] cursor-pointer touch-none items-center"
+            >
+              {/* Elapsed / total times (11px tabular, 55% white) shown on hover just above the two ends */}
+              <span
+                className={`pointer-events-none absolute bottom-[12px] left-0 rounded bg-[#0a0b10]/85 px-1 py-[1px] text-[11px] tabular-nums leading-none text-white/55 backdrop-blur-md transition-opacity duration-200 ${
+                  isSeeking ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+                }`}
+              >
+                {formatTimeMs(elapsedSec * 1000)}
+              </span>
+              <span
+                className={`pointer-events-none absolute bottom-[12px] right-0 rounded bg-[#0a0b10]/85 px-1 py-[1px] text-[11px] tabular-nums leading-none text-white/55 backdrop-blur-md transition-opacity duration-200 ${
+                  isSeeking ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+                }`}
+              >
+                {formatTimeMs(durationMs)}
+              </span>
+
+              {hoverSeek && (
+                <div
+                  className="pointer-events-none absolute -top-[28px] -translate-x-1/2 rounded-[6px] border border-white/15 bg-[#111216]/90 px-1.5 py-0.5 text-[10px] tabular-nums text-white/95 shadow-lg"
+                  style={{ left: `${hoverSeek.pct}%` }}
+                >
+                  {formatTimeMs(hoverSeek.timeMs)}
+                </div>
+              )}
+
+              <div
+                className={`relative w-full overflow-hidden rounded-full bg-white/15 transition-all duration-150 ${
+                  isSeeking ? 'h-[4px]' : 'h-[2px] group-hover:h-[4px]'
+                }`}
+              >
+                <div
+                  ref={progressFillRef}
+                  className="h-full rounded-full"
+                  style={{
+                    width: '0%',
+                    backgroundColor: dominantColor,
+                    boxShadow: `0 0 8px ${hexWithAlpha(dominantColor, 0.6)}`,
+                  }}
                 />
               </div>
+              <div
+                ref={seekHandleRef}
+                aria-hidden="true"
+                className={`pointer-events-none absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow transition-opacity ${
+                  hoverSeek || isSeeking ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+                }`}
+              />
             </div>
+          </div>
         )}
       </div>
 

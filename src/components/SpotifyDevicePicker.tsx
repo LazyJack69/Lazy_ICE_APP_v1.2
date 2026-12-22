@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { DevicesIcon, LaptopIcon, SmartphoneIcon, SpeakerIcon, TvIcon } from './icons';
 import { useEngine } from '../engine/EngineProvider';
 import { hexWithAlpha } from '../utils/color';
@@ -8,6 +9,7 @@ export interface SpotifyDevicePickerProps {
   buttonSizePx?: number;
   iconSizePx?: number;
   onOpenChange?: (open: boolean) => void;
+  popoverPortalRef?: React.RefObject<HTMLElement | null>;
 }
 
 function renderDeviceTypeIcon(deviceType: string, className?: string) {
@@ -29,6 +31,7 @@ export const SpotifyDevicePicker: React.FC<SpotifyDevicePickerProps> = ({
   buttonSizePx = 32,
   iconSizePx = 15,
   onOpenChange,
+  popoverPortalRef,
 }) => {
   const {
     spotifyAuth,
@@ -40,7 +43,17 @@ export const SpotifyDevicePicker: React.FC<SpotifyDevicePickerProps> = ({
   } = useEngine();
 
   const [open, setOpen] = useState(false);
+  const [portalRightOffset, setPortalRightOffset] = useState<number>(12);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  useLayoutEffect(() => {
+    if (!open || !popoverPortalRef?.current || !containerRef.current) return;
+    const portalRect = popoverPortalRef.current.getBoundingClientRect();
+    const btnRect = containerRef.current.getBoundingClientRect();
+    const rightPx = Math.max(0, Math.round(portalRect.right - btnRect.right));
+    setPortalRightOffset(rightPx);
+  }, [open, popoverPortalRef]);
 
   const setOpenState = (next: boolean) => {
     setOpen(next);
@@ -60,8 +73,11 @@ export const SpotifyDevicePicker: React.FC<SpotifyDevicePickerProps> = ({
     if (!open) return;
 
     const onMouseDown = (event: MouseEvent) => {
-      const node = containerRef.current;
-      if (node && event.target instanceof Node && !node.contains(event.target)) {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      const inBtn = containerRef.current?.contains(target) ?? false;
+      const inMenu = menuRef.current?.contains(target) ?? false;
+      if (!inBtn && !inMenu) {
         setOpen(false);
         onOpenChange?.(false);
       }
@@ -135,15 +151,20 @@ export const SpotifyDevicePicker: React.FC<SpotifyDevicePickerProps> = ({
         <DevicesIcon size={iconSizePx} />
       </button>
 
-      {open && (
-        <div
-          role="menu"
-          aria-label="Appareils Spotify"
-          className="absolute bottom-full right-0 z-50 mb-2.5 w-[264px] overflow-hidden rounded-[16px] border border-white/15 bg-[#101218]/92 p-1.5 shadow-[0_18px_48px_rgba(0,0,0,0.65)] backdrop-blur-2xl"
-        >
-          <div className="px-2.5 pt-1.5 pb-1 text-[10.5px] font-medium uppercase tracking-[0.12em] text-white/45">
-            Appareils
-          </div>
+      {open && (() => {
+        const menuNode = (
+          <div
+            ref={menuRef}
+            role="menu"
+            aria-label="Appareils Spotify"
+            style={popoverPortalRef?.current ? { right: `${portalRightOffset}px` } : undefined}
+            className={`absolute bottom-full z-50 mb-3 w-[264px] overflow-hidden rounded-[16px] border border-white/15 bg-[#101218]/92 p-1.5 shadow-[0_18px_48px_rgba(0,0,0,0.65)] backdrop-blur-2xl ${
+              popoverPortalRef?.current ? '' : 'right-0'
+            }`}
+          >
+            <div className="px-2.5 pt-1.5 pb-1 text-[10.5px] font-medium uppercase tracking-[0.12em] text-white/45">
+              Appareils
+            </div>
 
           {devicesLoading && devices.length === 0 ? (
             <div className="space-y-1.5 px-1.5 py-1.5" aria-label="Chargement des appareils">
@@ -236,7 +257,11 @@ export const SpotifyDevicePicker: React.FC<SpotifyDevicePickerProps> = ({
             </div>
           )}
         </div>
-      )}
+        );
+        return popoverPortalRef?.current
+          ? createPortal(menuNode, popoverPortalRef.current)
+          : menuNode;
+      })()}
     </div>
   );
 };
