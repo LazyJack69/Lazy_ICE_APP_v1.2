@@ -6,7 +6,6 @@ import type {
   AppLayoutOverrides,
   AppMode,
   AppPanel,
-  AppPanelSize,
   AppPlayerSize,
   AppView,
   ClockColor,
@@ -44,8 +43,6 @@ export const DEFAULT_SETTINGS: Settings = {
     view: 'covers',
     panel: 'queue',
     panelOpen: true,
-    panelCollapsed: false,
-    panelSize: 'medium',
     carousel: {
       position: 'center',
       size: 100,
@@ -170,13 +167,6 @@ function sanitizeAppView(value: unknown, fallback: AppView): AppView {
 
 function sanitizeAppPanel(value: unknown, fallback: AppPanel): AppPanel {
   if (value === 'queue' || value === 'context' || value === 'recent') {
-    return value;
-  }
-  return fallback;
-}
-
-function sanitizeAppPanelSize(value: unknown, fallback: AppPanelSize): AppPanelSize {
-  if (value === 'small' || value === 'medium' || value === 'large') {
     return value;
   }
   return fallback;
@@ -511,11 +501,6 @@ export function normalizeSettingsWithMigration(input: unknown): {
       panel: sanitizeAppPanel(appRaw.panel, DEFAULT_SETTINGS.app.panel),
       panelOpen:
         typeof appRaw.panelOpen === 'boolean' ? appRaw.panelOpen : DEFAULT_SETTINGS.app.panelOpen,
-      panelCollapsed:
-        typeof appRaw.panelCollapsed === 'boolean'
-          ? appRaw.panelCollapsed
-          : DEFAULT_SETTINGS.app.panelCollapsed,
-      panelSize: sanitizeAppPanelSize(appRaw.panelSize, DEFAULT_SETTINGS.app.panelSize),
       carousel: {
         position: sanitizeAppCarouselPosition(
           appCarouselRaw.position,

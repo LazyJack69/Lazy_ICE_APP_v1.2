@@ -49,7 +49,6 @@ import type {
   HaloStyle,
   HaloVisibility,
   LyricsSize,
-  UpdateState,
 } from '../engine/types';
 import { getDominantColor, hexWithAlpha, lighterHex } from '../utils/color';
 import { computeArtworkGradient } from './Desktop';
@@ -126,12 +125,6 @@ const APP_PLAYER_SIZES: { value: 'small' | 'medium' | 'large'; label: string }[]
   { value: 'small', label: 'Petit' },
   { value: 'medium', label: 'Moyen' },
   { value: 'large', label: 'Grand' },
-];
-
-const APP_PANEL_SIZES: { value: 'small' | 'medium' | 'large'; label: string }[] = [
-  { value: 'small', label: 'Petite' },
-  { value: 'medium', label: 'Moyenne' },
-  { value: 'large', label: 'Grande' },
 ];
 
 const LOGO_COLOR_SWATCHES: {
@@ -484,88 +477,6 @@ export const Settings: React.FC<{
     setRelaunching(true);
     window.setTimeout(() => fn(), 0);
   }, [relaunching]);
-
-  const hasUpdateBridge =
-    typeof window !== 'undefined' && typeof window.lazyIce?.checkForUpdate === 'function';
-  const hasGetUpdateState =
-    typeof window !== 'undefined' && typeof window.lazyIce?.getUpdateState === 'function';
-  const [updateState, setUpdateState] = useState<UpdateState | null>(() => {
-    if (typeof window === 'undefined' || typeof window.lazyIce?.getUpdateState !== 'function') {
-      return null;
-    }
-    try {
-      return window.lazyIce.getUpdateState();
-    } catch {
-      return null;
-    }
-  });
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const bridge = window.lazyIce;
-    if (typeof bridge?.getUpdateState === 'function') {
-      try {
-        setUpdateState(bridge.getUpdateState());
-      } catch {
-        // Ignore bridge errors
-      }
-    }
-    if (typeof bridge?.onUpdateStatus !== 'function') return;
-    const unsubscribe = bridge.onUpdateStatus((next) => {
-      setUpdateState(next);
-    });
-    return () => {
-      if (typeof unsubscribe === 'function') unsubscribe();
-    };
-  }, []);
-
-  const handleCheckForUpdate = useCallback(() => {
-    const fn = window.lazyIce?.checkForUpdate;
-    if (!fn) return;
-    setUpdateState((prev) =>
-      prev ? { ...prev, status: 'checking', error: null } : { status: 'checking', current: '0.1' }
-    );
-    Promise.resolve(fn())
-      .then((next) => {
-        if (next) setUpdateState(next);
-      })
-      .catch((err) => {
-        setUpdateState((prev) => ({
-          status: 'error',
-          current: prev?.current ?? '0.1',
-          error: err instanceof Error ? err.message : "Impossible de vérifier les mises à jour.",
-        }));
-      });
-  }, []);
-
-  const handleDownloadUpdate = useCallback(() => {
-    const fn = window.lazyIce?.downloadUpdate;
-    if (!fn) return;
-    setUpdateState((prev) => (prev ? { ...prev, status: 'downloading', percent: 0 } : prev));
-    Promise.resolve(fn())
-      .then((next) => {
-        if (next) setUpdateState(next);
-      })
-      .catch((err) => {
-        setUpdateState((prev) => ({
-          status: 'error',
-          current: prev?.current ?? '0.1',
-          error: err instanceof Error ? err.message : 'Échec du téléchargement.',
-        }));
-      });
-  }, []);
-
-  const handleInstallUpdate = useCallback(() => {
-    window.lazyIce?.installUpdate?.();
-  }, []);
-
-  const canOpenUpdatePage =
-    typeof window !== 'undefined' && typeof window.lazyIce?.openUpdatePage === 'function';
-  const handleOpenUpdatePage = useCallback(() => {
-    window.lazyIce?.openUpdatePage?.();
-  }, []);
-
-  const showUpdateSection = hasUpdateBridge && updateState?.status !== 'dev';
   const [displays, setDisplays] = useState<DisplayInfo[]>([]);
   const [youtubeKeyInput, setYoutubeKeyInput] = useState<string>('');
   const [showYoutubeHelp, setShowYoutubeHelp] = useState<boolean>(false);
@@ -1235,147 +1146,6 @@ export const Settings: React.FC<{
                       );
                     })()}
                   </section>
-
-                  {showUpdateSection && (
-                    <>
-                      <div className="h-px bg-white/[0.07]" />
-
-                      {/* Section Mise à jour */}
-                      <section className="space-y-2.5">
-                        <h2 className="text-[11px] font-normal uppercase tracking-[0.12em] text-white/45">
-                          Mise à jour
-                        </h2>
-
-                        <p className="text-[13px] leading-snug text-white/70">
-                          Version actuelle : {updateState?.current ?? '—'}
-                        </p>
-
-                        {(!updateState ||
-                          updateState.status === 'idle' ||
-                          updateState.status === 'none' ||
-                          updateState.status === 'error') && (
-                          <div className="space-y-2">
-                            <button
-                              type="button"
-                              onClick={handleCheckForUpdate}
-                              className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-white/12 bg-white/[0.06] px-3.5 py-1.5 text-[12.5px] font-medium text-white/85 backdrop-blur-md transition-colors hover:border-white/20 hover:bg-white/[0.12] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
-                            >
-                              <RefreshIcon size={13} className="shrink-0 text-white/75" />
-                              <span>Rechercher une mise à jour</span>
-                            </button>
-
-                            {updateState?.status === 'none' && (
-                              <div className="flex items-center gap-2 text-[12px] text-white/75">
-                                <span
-                                  aria-hidden="true"
-                                  className="h-2 w-2 shrink-0 rounded-full bg-[#34D399]"
-                                />
-                                <span>Lazy Ice est à jour.</span>
-                              </div>
-                            )}
-
-                            {updateState?.status === 'error' && (
-                              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-[12px] leading-snug">
-                                <span className="text-amber-300/95">
-                                  {updateState.error || 'Impossible de vérifier les mises à jour.'}
-                                </span>
-                                {canOpenUpdatePage && (
-                                  <button
-                                    type="button"
-                                    onClick={handleOpenUpdatePage}
-                                    className="cursor-pointer text-[12px] text-white/60 underline-offset-2 transition-colors hover:text-white/90 hover:underline focus-visible:outline-none focus-visible:underline"
-                                  >
-                                    Télécharger à la main
-                                  </button>
-                                )}
-                              </div>
-                            )}
-                          </div>
-                        )}
-
-                        {updateState?.status === 'checking' && (
-                          <button
-                            type="button"
-                            disabled
-                            className="inline-flex cursor-wait items-center gap-2 rounded-full border border-white/12 bg-white/[0.06] px-3.5 py-1.5 text-[12.5px] font-medium text-white/80 opacity-80 backdrop-blur-md"
-                          >
-                            <span
-                              aria-hidden="true"
-                              className="h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-white/25 border-t-white"
-                            />
-                            <span>Recherche…</span>
-                          </button>
-                        )}
-
-                        {updateState?.status === 'available' && (
-                          <div className="space-y-2.5">
-                            <p className="text-[13px] font-medium text-white/90">
-                              Version {updateState.version ?? ''} disponible
-                            </p>
-                            {updateState.notes && (
-                              <p className="line-clamp-4 whitespace-pre-line text-[12px] leading-snug text-white/60">
-                                {updateState.notes}
-                              </p>
-                            )}
-                            <button
-                              type="button"
-                              onClick={handleDownloadUpdate}
-                              className="inline-flex cursor-pointer items-center justify-center rounded-full px-4 py-1.5 text-[12.5px] font-semibold text-[#050608] transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
-                              style={{ backgroundColor: accentColor }}
-                            >
-                              Télécharger
-                            </button>
-                          </div>
-                        )}
-
-                        {updateState?.status === 'downloading' && (
-                          <div className="space-y-2">
-                            <p className="text-[12.5px] tabular-nums text-white/80">
-                              Téléchargement…{' '}
-                              {Math.round(Math.min(100, Math.max(0, updateState.percent ?? 0)))} %
-                            </p>
-                            <div className="h-[5px] w-full overflow-hidden rounded-full bg-white/15">
-                              <div
-                                className="h-full rounded-full transition-[width] duration-200 ease-out"
-                                style={{
-                                  width: `${Math.min(100, Math.max(0, updateState.percent ?? 0))}%`,
-                                  backgroundColor: accentColor,
-                                }}
-                              />
-                            </div>
-                          </div>
-                        )}
-
-                        {updateState?.status === 'ready' && (
-                          <div className="space-y-2.5">
-                            <p className="text-[13px] font-medium text-white/90">
-                              Prête à installer
-                            </p>
-                            <button
-                              type="button"
-                              onClick={handleInstallUpdate}
-                              className="inline-flex cursor-pointer items-center justify-center rounded-full px-4 py-1.5 text-[12.5px] font-semibold text-[#050608] transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
-                              style={{ backgroundColor: accentColor }}
-                            >
-                              Installer et relancer
-                            </button>
-                          </div>
-                        )}
-
-                        {canOpenUpdatePage && updateState?.status !== 'error' && (
-                          <div>
-                            <button
-                              type="button"
-                              onClick={handleOpenUpdatePage}
-                              className="cursor-pointer text-[12px] text-white/60 underline-offset-2 transition-colors hover:text-white/90 hover:underline focus-visible:outline-none focus-visible:underline"
-                            >
-                              Télécharger à la main
-                            </button>
-                          </div>
-                        )}
-                      </section>
-                    </>
-                  )}
 
                   <div className="h-px bg-white/[0.07]" />
 
@@ -3783,51 +3553,6 @@ export const Settings: React.FC<{
                       </div>
                     </div>
 
-                    <div className="space-y-1.5 border-t border-white/[0.06] pt-2.5">
-                      <span className="block text-[13px] leading-tight text-white/85">
-                        Taille de la liste
-                      </span>
-                      <div
-                        role="group"
-                        aria-label="Taille de la liste"
-                        className="flex gap-0.5 rounded-[10px] border border-white/10 bg-white/[0.05] p-0.5"
-                      >
-                        {APP_PANEL_SIZES.map((item) => {
-                          const active = settings.app.panelSize === item.value;
-                          return (
-                            <button
-                              key={item.value}
-                              type="button"
-                              onClick={() =>
-                                updateSettings((prev) => ({
-                                  ...prev,
-                                  app: {
-                                    ...prev.app,
-                                    panelSize: item.value,
-                                  },
-                                }))
-                              }
-                              className={`flex-1 cursor-pointer whitespace-nowrap rounded-[8px] px-2 py-1 text-[11.5px] transition-all duration-300 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 ${
-                                active
-                                  ? 'font-semibold text-[#050608] shadow-sm'
-                                  : 'font-normal text-white/65 hover:text-white'
-                              }`}
-                              style={
-                                active
-                                  ? {
-                                      backgroundColor: accentColor,
-                                      boxShadow: `0 2px 10px ${hexWithAlpha(accentColor, 0.35)}`,
-                                    }
-                                  : undefined
-                              }
-                            >
-                              {item.label}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-
                     {hasCustomAppLayout(settings.app.layout) && (
                       <div className="flex items-center justify-between gap-3 border-t border-white/[0.08] pt-3">
                         <span className="text-[13px] leading-tight text-white/85">
@@ -3870,20 +3595,7 @@ export const Settings: React.FC<{
 
           {/* Footer */}
           <div className="mt-2.5 flex items-center justify-between border-t border-white/[0.06] pt-2.5">
-            <span className="inline-flex items-center gap-1.5 text-[11px] text-white/35">
-              <span>
-                {hasGetUpdateState && updateState?.current
-                  ? `Lazy Ice v${updateState.current}`
-                  : 'Lazy Ice v0.1'}
-              </span>
-              {(updateState?.status === 'available' || updateState?.status === 'ready') && (
-                <span
-                  aria-hidden="true"
-                  className="h-1.5 w-1.5 shrink-0 rounded-full"
-                  style={{ backgroundColor: accentColor }}
-                />
-              )}
-            </span>
+            <span className="text-[11px] text-white/35">Lazy Ice v0.1</span>
             {canRelaunch && (
               <button
                 type="button"

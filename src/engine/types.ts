@@ -3,7 +3,6 @@ export type AppMode = 'app' | 'glass' | 'mini';
 export type AppBackground = 'artwork' | 'wallpaper' | 'dark' | 'video';
 export type AppView = 'covers' | 'lyrics';
 export type AppPanel = 'queue' | 'context' | 'recent';
-export type AppPanelSize = 'small' | 'medium' | 'large';
 export type AppCarouselPosition = 'top' | 'center' | 'bottom';
 export type AppPlayerSize = 'small' | 'medium' | 'large';
 export type AppBlockId = 'clock' | 'lyrics' | 'carousel' | 'list' | 'capsule';
@@ -106,8 +105,6 @@ export type AppSettings = {
   view: AppView;
   panel: AppPanel;
   panelOpen: boolean;
-  panelCollapsed: boolean;
-  panelSize: AppPanelSize;
   carousel: {
     position: AppCarouselPosition;
     size: number;
@@ -277,15 +274,6 @@ export type Settings = {
   [key: string]: unknown;
 };
 
-export type UpdateState = {
-  status: 'idle' | 'checking' | 'none' | 'available' | 'downloading' | 'ready' | 'error' | 'dev';
-  current: string;
-  version?: string;
-  percent?: number;
-  notes?: string | null;
-  error?: string | null;
-};
-
 export type LazyIceBridge = {
   settingsChanged?: (settings: Settings) => void;
   openSettings?: () => void;
@@ -305,12 +293,6 @@ export type LazyIceBridge = {
   setCleanDesktop?: (on: boolean) => Promise<boolean>;
   isCleanDesktop?: () => boolean;
   onCleanDesktopChange?: (cb: (on: boolean) => void) => () => void;
-  checkForUpdate?: () => Promise<UpdateState>;
-  downloadUpdate?: () => Promise<UpdateState>;
-  installUpdate?: () => void;
-  getUpdateState?: () => UpdateState;
-  onUpdateStatus?: (cb: (s: UpdateState) => void) => () => void;
-  openUpdatePage?: () => void;
   relaunch?: () => void;
 };
 

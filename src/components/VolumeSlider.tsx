@@ -17,9 +17,6 @@ export interface VolumeSliderProps {
   sliderContainerHeightClass?: string;
   gapClass?: string;
   wrapperClassName?: string;
-  wrapperStyle?: React.CSSProperties;
-  minSliderWidthPx?: number;
-  shrinkable?: boolean;
   ariaLabel?: string;
 }
 
@@ -37,9 +34,6 @@ export const VolumeSlider: React.FC<VolumeSliderProps> = ({
   sliderContainerHeightClass = 'h-5',
   gapClass = 'gap-2',
   wrapperClassName = '',
-  wrapperStyle,
-  minSliderWidthPx,
-  shrinkable = false,
   ariaLabel = 'Volume',
 }) => {
   const [dragValue, setDragValue] = useState<number | null>(null);
@@ -119,10 +113,7 @@ export const VolumeSlider: React.FC<VolumeSliderProps> = ({
   const displayPct = dragValue !== null ? dragValue : basePct;
 
   return (
-    <div
-      className={`flex items-center ${shrinkable ? '' : 'shrink-0'} ${gapClass} ${wrapperClassName}`}
-      style={wrapperStyle}
-    >
+    <div className={`flex shrink-0 items-center ${gapClass} ${wrapperClassName}`}>
       <button
         type="button"
         aria-label={muted ? 'Rétablir le son' : 'Couper le son'}
@@ -134,17 +125,8 @@ export const VolumeSlider: React.FC<VolumeSliderProps> = ({
         <VolumeIcon size={iconSize} level={displayPct} muted={muted} />
       </button>
       <div
-        className={`relative flex ${sliderContainerHeightClass} flex-1 items-center ${
-          shrinkable ? 'min-w-0' : 'shrink-0'
-        }`}
-        style={
-          shrinkable
-            ? {
-                minWidth: minSliderWidthPx !== undefined ? `${minSliderWidthPx}px` : undefined,
-                maxWidth: `${sliderWidthPx}px`,
-              }
-            : { width: `${sliderWidthPx}px` }
-        }
+        className={`relative flex ${sliderContainerHeightClass} flex-1 shrink-0 items-center`}
+        style={{ width: `${sliderWidthPx}px` }}
       >
         <div className={`${trackHeightClass} w-full overflow-hidden rounded-full bg-white/15`}>
           <div
