@@ -60,7 +60,11 @@ export interface CoverCardsCarouselProps {
   onOpenLyricsVersions: () => void;
 }
 
-function getCardOffsetTransform(offset: number, cardWidth: number): {
+function getCardOffsetTransform(
+  offset: number,
+  cardWidth: number,
+  sideCardCount: 1 | 2 = 2
+): {
   x: number;
   scale: number;
   rotateY: number;
@@ -91,7 +95,7 @@ function getCardOffsetTransform(offset: number, cardWidth: number): {
       pointerEvents: 'auto',
     };
   }
-  if (abs === 2) {
+  if (abs === 2 && sideCardCount >= 2) {
     return {
       x: sign * cardWidth * 1.16,
       scale: 0.7,
@@ -102,8 +106,8 @@ function getCardOffsetTransform(offset: number, cardWidth: number): {
     };
   }
   return {
-    x: sign * cardWidth * 1.56,
-    scale: 0.62,
+    x: sign * cardWidth * (sideCardCount === 1 ? 1.05 : 1.56),
+    scale: sideCardCount === 1 ? 0.68 : 0.62,
     rotateY: -sign * 26,
     opacity: 0,
     zIndex: 1,
@@ -551,12 +555,14 @@ export const CoverCardsCarousel: React.FC<CoverCardsCarouselProps> = ({
         ? selectedIdx
         : Math.round((selectedIdx / (cards.length - 1)) * (MAX_DOTS - 1));
 
+  const sideCardCount: 1 | 2 = layoutBox?.sideCardCount ?? 2;
+
   const renderCard = (card: CarouselCard, idx: number, offset: number) => {
     const isCentre = offset === 0;
     const isLyricsSingle = view === 'lyrics';
     const placement = isLyricsSingle
       ? { x: 0, scale: 1, rotateY: 0, opacity: 1, zIndex: 30, pointerEvents: 'auto' as const }
-      : getCardOffsetTransform(offset, coversCardWidth);
+      : getCardOffsetTransform(offset, coversCardWidth, sideCardCount);
     const isBouncing = bounceState?.key === card.key;
     const showHoverPlay = isCentre && card.isCurrent && centreCardHovered;
 
@@ -574,7 +580,9 @@ export const CoverCardsCarousel: React.FC<CoverCardsCarouselProps> = ({
           opacity: placement.opacity,
           pointerEvents: placement.pointerEvents,
           transform: `translate(-50%, -50%) translate3d(${placement.x.toFixed(1)}px, 0, 0) rotateY(${placement.rotateY}deg) scale(${placement.scale})`,
-          transition: `transform ${animDurationMs}ms ${animEasing}, opacity ${animDurationMs}ms ease-out`,
+          transition: disablePositionTransition
+            ? `opacity ${animDurationMs}ms ease-out`
+            : `transform ${animDurationMs}ms ${animEasing}, opacity ${animDurationMs}ms ease-out, width 450ms ease-out`,
         }}
         onMouseEnter={() => {
           if (isCentre) setCentreCardHovered(true);
@@ -586,7 +594,7 @@ export const CoverCardsCarousel: React.FC<CoverCardsCarouselProps> = ({
         <div
           key={isBouncing ? `bounce-${bounceState?.seq}` : undefined}
           role="button"
-          tabIndex={Math.abs(offset) <= 2 ? 0 : -1}
+          tabIndex={Math.abs(offset) <= sideCardCount ? 0 : -1}
           aria-label={
             card.isCurrent
               ? `${card.title} — ${card.artist} (en lecture)`
@@ -770,6 +778,9 @@ export const CoverCardsCarousel: React.FC<CoverCardsCarouselProps> = ({
                 : `${Math.round(coversCardWidth * 3.15)}px`,
             height: `${activeCardHeight}px`,
             transformStyle: 'preserve-3d',
+            transition: disablePositionTransition
+              ? 'none'
+              : 'width 450ms ease-out, height 450ms ease-out',
           }}
         >
           {visibleEntries.map(({ card, idx, offset }) => renderCard(card, idx, offset))}

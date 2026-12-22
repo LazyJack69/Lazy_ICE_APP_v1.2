@@ -1577,7 +1577,11 @@ export const GiantLyrics: React.FC<GiantLyricsProps> = ({
     if (!Number.isFinite(basePx) || basePx <= 0) return;
 
     const maxViewportH =
-      viewportHeight > 0 ? viewportHeight * MAX_LYRICS_VIEWPORT_H_FRAC : Number.POSITIVE_INFINITY;
+      layoutBox?.maxHeight && layoutBox.maxHeight > 0
+        ? layoutBox.maxHeight
+        : viewportHeight > 0
+          ? viewportHeight * MAX_LYRICS_VIEWPORT_H_FRAC
+          : Number.POSITIVE_INFINITY;
 
     const bestFitScaleForWords = (words: string[]): { fits: boolean; scale: number } => {
       const { rows, maxRows, exceedsMaxRows } = buildLyricRows(words, lyricsSettings.layout);
@@ -1744,6 +1748,7 @@ export const GiantLyrics: React.FC<GiantLyricsProps> = ({
     layoutBox?.leftCss,
     layoutBox?.topCss,
     layoutBox?.widthCss,
+    layoutBox?.maxHeight,
     resizeTick,
     fontTick,
   ]);
@@ -1795,7 +1800,7 @@ export const GiantLyrics: React.FC<GiantLyricsProps> = ({
     if (!lineEl || !containerEl || !slot || !renderedSlot) return;
     if (showTitleCard || showInstrumental || showCountdown) return;
 
-    const sig = `${slot.key}|${activeHalf}|${isSplitActive ? 1 : 0}|${lyricsSettings.layout}|${lyricsSettings.font}|${lyricsSettings.italic ? 1 : 0}|${lyricsSettings.uppercase ? 1 : 0}|${effectiveStyle}|${viewportWidth}x${viewportHeight}|${layoutBox?.leftCss ?? ''}|${layoutBox?.topCss ?? ''}|${layoutBox?.widthCss ?? ''}|${resizeTick}|${fontTick}`;
+    const sig = `${slot.key}|${activeHalf}|${isSplitActive ? 1 : 0}|${lyricsSettings.layout}|${lyricsSettings.font}|${lyricsSettings.italic ? 1 : 0}|${lyricsSettings.uppercase ? 1 : 0}|${effectiveStyle}|${viewportWidth}x${viewportHeight}|${layoutBox?.leftCss ?? ''}|${layoutBox?.topCss ?? ''}|${layoutBox?.widthCss ?? ''}|${Math.round(layoutBox?.maxHeight ?? 0)}|${resizeTick}|${fontTick}`;
     if (safetyGuardRef.current.sig !== sig) {
       safetyGuardRef.current = { sig, count: 0 };
     }
@@ -1819,7 +1824,11 @@ export const GiantLyrics: React.FC<GiantLyricsProps> = ({
     let boundBottom = window.innerHeight;
     let marginX = LYRICS_EDGE_MARGIN_PX;
     let marginY = LYRICS_EDGE_MARGIN_PX;
-    let maxScreenH = viewportHeight * MAX_LYRICS_VIEWPORT_H_FRAC;
+    const boxMaxH =
+      layoutBox?.maxHeight && layoutBox.maxHeight > 0
+        ? layoutBox.maxHeight
+        : viewportHeight * MAX_LYRICS_VIEWPORT_H_FRAC;
+    let maxScreenH = boxMaxH;
 
     if (isEmbedded && offsetParent && offsetParent.offsetWidth > 0 && offsetParent.offsetHeight > 0) {
       const parentRect = offsetParent.getBoundingClientRect();
@@ -1831,7 +1840,7 @@ export const GiantLyrics: React.FC<GiantLyricsProps> = ({
       boundBottom = parentRect.bottom;
       marginX = LYRICS_EDGE_MARGIN_PX * scaleX;
       marginY = LYRICS_EDGE_MARGIN_PX * scaleY;
-      maxScreenH = parentRect.height * MAX_LYRICS_VIEWPORT_H_FRAC;
+      maxScreenH = boxMaxH * scaleY;
     }
 
     let overflows = false;
@@ -1928,6 +1937,7 @@ export const GiantLyrics: React.FC<GiantLyricsProps> = ({
     layoutBox?.leftCss,
     layoutBox?.topCss,
     layoutBox?.widthCss,
+    layoutBox?.maxHeight,
     resizeTick,
     fontTick,
   ]);
@@ -1982,51 +1992,57 @@ export const GiantLyrics: React.FC<GiantLyricsProps> = ({
       />
 
       {/* Title card at track start (§5.8.2) */}
-      {showTitleCard && titleCard && (
-        <div
-          key={`title-card-${titleCard.key}`}
-          className="relative flex w-full flex-col items-center justify-center px-2 text-center"
-          style={{
-            animation: reducedMotion
-              ? undefined
-              : titleCard.phase === 'out'
-                ? 'lazyice-title-card-out 400ms ease-out forwards'
-                : 'lazyice-title-card-in 500ms ease-out forwards',
-            opacity: reducedMotion ? (titleCard.phase === 'out' ? 0 : 1) : undefined,
-          }}
-        >
+      {showTitleCard && titleCard && (() => {
+        const titleScale =
+          layoutBox?.maxHeight && layoutBox.maxHeight > 0 && viewportHeight > 0
+            ? Math.min(1, Math.max(0.45, layoutBox.maxHeight / (viewportHeight * 0.34)))
+            : 1;
+        return (
           <div
-            className="max-w-full break-words"
+            key={`title-card-${titleCard.key}`}
+            className="relative flex w-full flex-col items-center justify-center px-2 text-center"
             style={{
-              fontFamily: fontCss.fontFamily,
-              fontWeight: fontCss.fontWeight,
-              fontStyle: fontCss.fontStyle,
-              fontSize: `calc((${fontSize}) * 0.8)`,
-              lineHeight: 1.08,
-              color: dominantColor,
-              textShadow: `0 4px 36px rgba(0, 0, 0, 0.48), 0 0 28px ${artGradient.glow}`,
+              animation: reducedMotion
+                ? undefined
+                : titleCard.phase === 'out'
+                  ? 'lazyice-title-card-out 400ms ease-out forwards'
+                  : 'lazyice-title-card-in 500ms ease-out forwards',
+              opacity: reducedMotion ? (titleCard.phase === 'out' ? 0 : 1) : undefined,
             }}
           >
-            {titleCard.title}
-          </div>
-          {titleCard.artist && (
             <div
-              className="mt-[0.18em] max-w-full truncate"
+              className="max-w-full break-words"
               style={{
                 fontFamily: fontCss.fontFamily,
                 fontWeight: fontCss.fontWeight,
                 fontStyle: fontCss.fontStyle,
-                fontSize: `calc((${fontSize}) * 0.45)`,
-                lineHeight: 1.15,
-                color: 'rgba(255, 255, 255, 0.85)',
-                textShadow: '0 3px 26px rgba(0, 0, 0, 0.45)',
+                fontSize: `calc((${fontSize}) * ${(0.8 * titleScale).toFixed(3)})`,
+                lineHeight: 1.08,
+                color: dominantColor,
+                textShadow: `0 4px 36px rgba(0, 0, 0, 0.48), 0 0 28px ${artGradient.glow}`,
               }}
             >
-              {titleCard.artist}
+              {titleCard.title}
             </div>
-          )}
-        </div>
-      )}
+            {titleCard.artist && (
+              <div
+                className="mt-[0.18em] max-w-full truncate"
+                style={{
+                  fontFamily: fontCss.fontFamily,
+                  fontWeight: fontCss.fontWeight,
+                  fontStyle: fontCss.fontStyle,
+                  fontSize: `calc((${fontSize}) * ${(0.45 * titleScale).toFixed(3)})`,
+                  lineHeight: 1.15,
+                  color: 'rgba(255, 255, 255, 0.85)',
+                  textShadow: '0 3px 26px rgba(0, 0, 0, 0.45)',
+                }}
+              >
+                {titleCard.artist}
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* Instrumental track indicator (40% white, smaller) */}
       {showInstrumental && (

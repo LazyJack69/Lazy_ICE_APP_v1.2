@@ -46,6 +46,7 @@ export const DEFAULT_SETTINGS: Settings = {
     carousel: {
       position: 'center',
       size: 100,
+      lyrics: true,
     },
     player: {
       size: 'medium',
@@ -120,6 +121,9 @@ export const DEFAULT_SETTINGS: Settings = {
   video: {
     enabled: false,
     artistFallback: true,
+  },
+  playback: {
+    radio: true,
   },
   logo: {
     color: null,
@@ -455,6 +459,9 @@ export function normalizeSettingsWithMigration(input: unknown): {
   const videoRaw = (
     typeof raw.video === 'object' && raw.video !== null ? raw.video : {}
   ) as Record<string, unknown>;
+  const playbackRaw = (
+    typeof raw.playback === 'object' && raw.playback !== null ? raw.playback : {}
+  ) as Record<string, unknown>;
   const logoRaw = (
     typeof raw.logo === 'object' && raw.logo !== null ? raw.logo : {}
   ) as Record<string, unknown>;
@@ -502,6 +509,10 @@ export function normalizeSettingsWithMigration(input: unknown): {
         size: Math.round(
           clampNumber(appCarouselRaw.size, DEFAULT_SETTINGS.app.carousel.size, 70, 130)
         ),
+        lyrics:
+          typeof appCarouselRaw.lyrics === 'boolean'
+            ? appCarouselRaw.lyrics
+            : DEFAULT_SETTINGS.app.carousel.lyrics,
       },
       player: {
         size: sanitizeAppPlayerSize(appPlayerRaw.size, DEFAULT_SETTINGS.app.player.size),
@@ -661,6 +672,13 @@ export function normalizeSettingsWithMigration(input: unknown): {
         typeof videoRaw.artistFallback === 'boolean'
           ? videoRaw.artistFallback
           : DEFAULT_SETTINGS.video.artistFallback,
+    },
+    playback: {
+      ...playbackRaw,
+      radio:
+        typeof playbackRaw.radio === 'boolean'
+          ? playbackRaw.radio
+          : DEFAULT_SETTINGS.playback.radio,
     },
     logo: {
       ...logoRaw,

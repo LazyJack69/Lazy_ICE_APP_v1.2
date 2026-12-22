@@ -136,6 +136,9 @@ export const AppView: React.FC<AppViewProps> = ({
   const isSpotifyConnected = spotifyAuth.connected;
   const appSettings = settings.app;
   const effectiveView = appSettings.lyrics && appSettings.view === 'lyrics' ? 'lyrics' : 'covers';
+  const showGiantLyrics =
+    appSettings.focus ||
+    (appSettings.lyrics && (effectiveView === 'lyrics' || appSettings.carousel.lyrics));
 
   // Bridge capabilities (wallpaper + fullscreen)
   const [hasWallpaperBridge, setHasWallpaperBridge] = useState<boolean>(
@@ -398,6 +401,8 @@ export const AppView: React.FC<AppViewProps> = ({
         userLayout: effectiveUserLayout,
         carouselPosition: appSettings.carousel.position,
         carouselSizePct: appSettings.carousel.size,
+        carouselLyricsEnabled: appSettings.carousel.lyrics,
+        listOpen: leftPanelOpen,
         playerSize: appSettings.player.size,
         capsuleMeasuredWidthPx: capsuleMeasuredSize?.width ?? null,
         capsuleMeasuredHeightPx: capsuleMeasuredSize?.height ?? null,
@@ -411,7 +416,7 @@ export const AppView: React.FC<AppViewProps> = ({
         clockShowDate: settings.desktop.clock.showDate,
         clockShowSeconds: settings.desktop.clock.showSeconds,
         clockMeasuredBounds: clockBounds,
-        lyricsEnabled: isFocusMode || (appSettings.lyrics && effectiveView === 'lyrics'),
+        lyricsEnabled: showGiantLyrics,
         lyricsPosition: settings.desktop.lyrics.position,
         lyricsSize: settings.desktop.lyrics.size,
       }),
@@ -422,6 +427,8 @@ export const AppView: React.FC<AppViewProps> = ({
       effectiveUserLayout,
       appSettings.carousel.position,
       appSettings.carousel.size,
+      appSettings.carousel.lyrics,
+      leftPanelOpen,
       appSettings.player.size,
       capsuleMeasuredSize?.width,
       capsuleMeasuredSize?.height,
@@ -436,7 +443,7 @@ export const AppView: React.FC<AppViewProps> = ({
       settings.desktop.clock.showDate,
       settings.desktop.clock.showSeconds,
       clockBounds,
-      appSettings.lyrics,
+      showGiantLyrics,
       settings.desktop.lyrics.position,
       settings.desktop.lyrics.size,
     ]
@@ -1469,7 +1476,7 @@ export const AppView: React.FC<AppViewProps> = ({
       <div className="pointer-events-none absolute inset-0 z-20">
         {track ? (
           <GiantLyrics
-            enabledOverride={isFocusMode ? true : appSettings.lyrics && effectiveView === 'lyrics'}
+            enabledOverride={showGiantLyrics}
             layoutBox={layout.lyrics}
             virtualWidth={virtualWidth}
             virtualHeight={virtualHeight}
@@ -1563,7 +1570,7 @@ export const AppView: React.FC<AppViewProps> = ({
           !reducedMotion &&
           settings.desktop.lyrics.style === 'cinema' &&
           Boolean(track) &&
-          (isFocusMode || (appSettings.lyrics && effectiveView === 'lyrics')) &&
+          showGiantLyrics &&
           giantLyricsVisible
         }
         zIndexClass="z-[25]"
@@ -2436,7 +2443,7 @@ export const AppView: React.FC<AppViewProps> = ({
             {(
               [
                 appSettings.clock ? { id: 'clock' as AppBlockId, label: 'Horloge' } : null,
-                track && appSettings.lyrics && effectiveView === 'lyrics'
+                track && showGiantLyrics
                   ? { id: 'lyrics' as AppBlockId, label: 'Paroles' }
                   : null,
                 track

@@ -53,6 +53,11 @@ export const PLAYER_SCALE_MAP: Record<AppPlayerSize, number> = {
 export const CLOCK_LYRICS_GAP_PX = 24;
 export const CAROUSEL_CAPSULE_GAP_PX = 16;
 export const CAROUSEL_CLOCK_GAP_PX = 24;
+export const CAROUSEL_DOTS_BAND_PX = 22;
+export const CAROUSEL_LYRICS_GAP_PX = 16;
+export const CAROUSEL_BOTTOM_LYRICS_GAP_PX = 24;
+export const LIST_CAROUSEL_GAP_PX = 24;
+export const RIGHT_LYRICS_EDGE_MARGIN_PX = 32;
 export const CAPSULE_BOTTOM_PX = 28;
 export const CAPSULE_HEIGHT_PX = 60;
 export const FLOATING_LIST_BOTTOM_PX = CAPSULE_BOTTOM_PX + CAPSULE_HEIGHT_PX + 24; // 112px at medium
@@ -106,6 +111,7 @@ export interface LayoutBox {
   left: number;
   width: number;
   height: number;
+  maxHeight?: number;
   leftCss: string;
   topCss: string;
   widthCss: string;
@@ -117,7 +123,7 @@ export interface ResolvedLayout {
   effectiveClockPosition: ClockPosition;
   clock: LayoutBox;
   lyrics: LayoutBox;
-  carousel: LayoutBox & { cardWidth: number; cardHeight: number };
+  carousel: LayoutBox & { cardWidth: number; cardHeight: number; sideCardCount: 1 | 2 };
   floatingList: LayoutBox & { bottomOffsetPx: number };
   capsule: {
     centerX: number;
@@ -145,6 +151,8 @@ export interface LayoutResolverInput {
   userLayout?: AppLayoutOverrides;
   carouselPosition?: AppCarouselPosition;
   carouselSizePct?: number;
+  carouselLyricsEnabled?: boolean;
+  listOpen?: boolean;
   playerSize?: AppPlayerSize;
   capsuleMeasuredWidthPx?: number | null;
   capsuleMeasuredHeightPx?: number | null;
@@ -395,95 +403,7 @@ export function resolveLayout(input: LayoutResolverInput): ResolvedLayout {
     hasUserPosition: capsuleHasUserPos,
   };
 
-  // 3. Cover cards carousel (§5.9 item 4b, Layout resolver & user positions)
-  const isAppLyricsLayout = input.surface === 'app' && input.appView === 'lyrics';
-  const carouselPosition: AppCarouselPosition = input.carouselPosition ?? 'center';
-  const carouselSizeScale = Math.min(
-    1.3,
-    Math.max(0.7, (input.carouselSizePct ?? 100) / 100)
-  );
-  const baseCardWidth = isAppLyricsLayout
-    ? Math.min(260, Math.max(180, Math.round(h * 0.22)))
-    : Math.min(300, Math.max(200, Math.round(h * 0.24)));
-  const cardWidth = Math.round(baseCardWidth * carouselSizeScale);
-  const cardHeight = cardWidth + 50;
-  const carouselWidth = isAppLyricsLayout ? cardWidth : Math.round(cardWidth * 3.15);
-
-  let carouselCenterX: number;
-  let carouselCenterY: number;
-  let carouselHasUserPos = false;
-
-  if (uCarousel && Number.isFinite(uCarousel.x) && Number.isFinite(uCarousel.y)) {
-    const clamped = clampCenterToViewport(
-      w * (uCarousel.x / 100),
-      h * (uCarousel.y / 100),
-      carouselWidth,
-      cardHeight,
-      w,
-      h
-    );
-    carouselCenterX = clamped.centerX;
-    carouselCenterY = clamped.centerY;
-    carouselHasUserPos = true;
-  } else {
-    const carouselCenterXPct = isAppLyricsLayout ? 34 : 50;
-    const baseCarouselCenterYPct = CAROUSEL_POSITION_TOP_PCT[carouselPosition] ?? 44;
-    carouselCenterX = w * (carouselCenterXPct / 100);
-    carouselCenterY = h * (baseCarouselCenterYPct / 100);
-
-    // Never cover the clock (move down if overlapping)
-    if (input.clockEnabled && !isFocusMode) {
-      const carouselLeft = carouselCenterX - carouselWidth * 0.5;
-      const carouselRight = carouselCenterX + carouselWidth * 0.5;
-      const clockLeft = clock.left;
-      const clockRight = clock.left + clock.width;
-      const overlapsX = carouselLeft < clockRight && carouselRight > clockLeft;
-      const overlapsY =
-        carouselCenterY - cardHeight * 0.5 < clock.bottom + CAROUSEL_CLOCK_GAP_PX &&
-        carouselCenterY + cardHeight * 0.5 > clock.top - CAROUSEL_CLOCK_GAP_PX;
-      if (overlapsX && overlapsY) {
-        carouselCenterY = clock.bottom + CAROUSEL_CLOCK_GAP_PX + cardHeight * 0.5;
-      }
-    }
-
-    // Keep at least 16px above the capsule when horizontally overlapping it
-    const capsuleLeft = capsule.centerX - capsule.width * 0.5;
-    const capsuleRight = capsule.centerX + capsule.width * 0.5;
-    const carouselLeft = carouselCenterX - carouselWidth * 0.5;
-    const carouselRight = carouselCenterX + carouselWidth * 0.5;
-    const overlapsCapsuleX = carouselLeft < capsuleRight && carouselRight > capsuleLeft;
-    if (overlapsCapsuleX) {
-      const maxCarouselBottom = capsule.top - CAROUSEL_CAPSULE_GAP_PX;
-      if (
-        carouselCenterY + cardHeight * 0.5 > maxCarouselBottom &&
-        carouselCenterY - cardHeight * 0.5 < capsule.top + capsule.height
-      ) {
-        carouselCenterY = Math.max(
-          cardHeight * 0.5 + VIEWPORT_MARGIN_PX,
-          maxCarouselBottom - cardHeight * 0.5
-        );
-      }
-    }
-  }
-
-  const carousel = {
-    centerX: carouselCenterX,
-    centerY: carouselCenterY,
-    top: carouselCenterY - cardHeight * 0.5,
-    bottom: carouselCenterY + cardHeight * 0.5,
-    left: carouselCenterX - carouselWidth * 0.5,
-    width: carouselWidth,
-    height: cardHeight,
-    leftCss: formatPct((carouselCenterX / w) * 100),
-    topCss: formatPct((carouselCenterY / h) * 100),
-    widthCss: `${carouselWidth}px`,
-    anchorY: 'center' as const,
-    cardWidth,
-    cardHeight,
-    hasUserPosition: carouselHasUserPos,
-  };
-
-  // 4. Floating « Continuer l'écoute » list (§5.9 item 6 & user positions)
+  // 3. Floating « Continuer l'écoute » list (§5.9 item 6 & user positions)
   const autoListBottomOffsetPx = CAPSULE_BOTTOM_PX + baseCapsuleHeightPx + 24;
   const autoListWidth = Math.min(300, Math.max(0, Math.round(w * 0.5 - 160)));
   const autoListLeft = 28;
@@ -544,23 +464,195 @@ export function resolveLayout(input: LayoutResolverInput): ResolvedLayout {
     hasUserPosition: listHasUserPos,
   };
 
-  // 5. Giant Lyrics box (§5.8, §5.9, focus mode, cinema auto-hide & user positions)
+  // 4. Cover cards carousel (§5.9 item 4b, Layout resolver, Lyrics with carousel & user positions)
+  const isAppCoversLayout = input.surface === 'app' && input.appView === 'covers';
+  const isAppLyricsLayout = input.surface === 'app' && input.appView === 'lyrics';
+  const carouselPosition: AppCarouselPosition = input.carouselPosition ?? 'center';
+  const coversWithLyrics =
+    isAppCoversLayout && Boolean(input.lyricsEnabled) && Boolean(input.carouselLyricsEnabled);
+  const carouselCenterSplit = coversWithLyrics && carouselPosition === 'center';
+  const sideCardCount: 1 | 2 = carouselCenterSplit ? 1 : 2;
+  const carouselWidthFactor = isAppLyricsLayout ? 1 : carouselCenterSplit ? 2.15 : 3.15;
+
+  const carouselSizeScale = Math.min(
+    1.3,
+    Math.max(0.7, (input.carouselSizePct ?? 100) / 100)
+  );
+  const baseCardWidth = isAppLyricsLayout
+    ? Math.min(260, Math.max(180, Math.round(h * 0.22)))
+    : Math.min(300, Math.max(200, Math.round(h * 0.24)));
+
+  const listShown = Boolean(input.listOpen);
+  const leftAreaStart = listShown
+    ? floatingList.left + floatingList.width + LIST_CAROUSEL_GAP_PX
+    : VIEWPORT_MARGIN_PX;
+  const leftAreaEnd = w * 0.56;
+  const leftAreaWidth = Math.max(0, leftAreaEnd - leftAreaStart);
+
+  let effectiveCarouselScale = carouselSizeScale;
+  if (carouselCenterSplit && leftAreaWidth > 0) {
+    const neededWidth = baseCardWidth * carouselSizeScale * carouselWidthFactor;
+    if (neededWidth > leftAreaWidth) {
+      effectiveCarouselScale = Math.max(
+        0.7,
+        Math.min(carouselSizeScale, leftAreaWidth / (baseCardWidth * carouselWidthFactor))
+      );
+    }
+  }
+
+  const cardWidth = Math.round(baseCardWidth * effectiveCarouselScale);
+  const cardHeight = cardWidth + 50;
+  const carouselWidth = isAppLyricsLayout
+    ? cardWidth
+    : Math.round(cardWidth * carouselWidthFactor);
+
+  let carouselCenterX: number;
+  let carouselCenterY: number;
+  let carouselHasUserPos = false;
+
+  if (uCarousel && Number.isFinite(uCarousel.x) && Number.isFinite(uCarousel.y)) {
+    const clamped = clampCenterToViewport(
+      w * (uCarousel.x / 100),
+      h * (uCarousel.y / 100),
+      carouselWidth,
+      cardHeight,
+      w,
+      h
+    );
+    carouselCenterX = clamped.centerX;
+    carouselCenterY = clamped.centerY;
+    carouselHasUserPos = true;
+  } else {
+    if (isAppLyricsLayout) {
+      carouselCenterX = w * 0.34;
+    } else if (carouselCenterSplit) {
+      carouselCenterX = leftAreaStart + leftAreaWidth * 0.5;
+    } else {
+      carouselCenterX = w * 0.5;
+    }
+
+    const baseCarouselCenterYPct =
+      coversWithLyrics && carouselPosition === 'bottom'
+        ? 62
+        : (CAROUSEL_POSITION_TOP_PCT[carouselPosition] ?? 44);
+    carouselCenterY = h * (baseCarouselCenterYPct / 100);
+
+    // Never cover the clock (move down if overlapping)
+    if (input.clockEnabled && !isFocusMode) {
+      const carouselLeft = carouselCenterX - carouselWidth * 0.5;
+      const carouselRight = carouselCenterX + carouselWidth * 0.5;
+      const clockLeft = clock.left;
+      const clockRight = clock.left + clock.width;
+      const overlapsX = carouselLeft < clockRight && carouselRight > clockLeft;
+      const overlapsY =
+        carouselCenterY - cardHeight * 0.5 < clock.bottom + CAROUSEL_CLOCK_GAP_PX &&
+        carouselCenterY + cardHeight * 0.5 > clock.top - CAROUSEL_CLOCK_GAP_PX;
+      if (overlapsX && overlapsY) {
+        carouselCenterY = clock.bottom + CAROUSEL_CLOCK_GAP_PX + cardHeight * 0.5;
+      }
+    }
+
+    // Keep at least 16px above the capsule when horizontally overlapping it
+    const capsuleLeft = capsule.centerX - capsule.width * 0.5;
+    const capsuleRight = capsule.centerX + capsule.width * 0.5;
+    const carouselLeft = carouselCenterX - carouselWidth * 0.5;
+    const carouselRight = carouselCenterX + carouselWidth * 0.5;
+    const overlapsCapsuleX = carouselLeft < capsuleRight && carouselRight > capsuleLeft;
+    if (overlapsCapsuleX) {
+      const maxCarouselBottom = capsule.top - CAROUSEL_CAPSULE_GAP_PX;
+      if (
+        carouselCenterY + cardHeight * 0.5 > maxCarouselBottom &&
+        carouselCenterY - cardHeight * 0.5 < capsule.top + capsule.height
+      ) {
+        carouselCenterY = Math.max(
+          cardHeight * 0.5 + VIEWPORT_MARGIN_PX,
+          maxCarouselBottom - cardHeight * 0.5
+        );
+      }
+    }
+  }
+
+  const carousel = {
+    centerX: carouselCenterX,
+    centerY: carouselCenterY,
+    top: carouselCenterY - cardHeight * 0.5,
+    bottom: carouselCenterY + cardHeight * 0.5,
+    left: carouselCenterX - carouselWidth * 0.5,
+    width: carouselWidth,
+    height: cardHeight,
+    leftCss: formatPct((carouselCenterX / w) * 100),
+    topCss: formatPct((carouselCenterY / h) * 100),
+    widthCss: `${carouselWidth}px`,
+    anchorY: 'center' as const,
+    cardWidth,
+    cardHeight,
+    sideCardCount,
+    hasUserPosition: carouselHasUserPos,
+  };
+
+  // 5. Giant Lyrics box (§5.8, §5.9, lyrics with carousel, focus mode, cinema auto-hide & user positions)
   const safeW = Math.max(1, w);
   const safeH = Math.max(1, h);
   const LYRICS_VIEWPORT_MARGIN_PX = VIEWPORT_MARGIN_PX;
 
   const centerLyricsFullscreen = isFocusMode || isCinemaMode;
-  const lyricsWidthPct = centerLyricsFullscreen ? 84 : isAppLyricsLayout ? 46 : 84;
   const maxLyricsWidth = Math.max(0, safeW - LYRICS_VIEWPORT_MARGIN_PX * 2);
-  const lyricsWidth = Math.min(maxLyricsWidth, safeW * (lyricsWidthPct / 100));
 
+  let autoLyricsWidth: number;
+  let autoLyricsCenterX: number;
+  let autoLyricsCenterY: number;
+  let autoLyricsMaxH = safeH * 0.46;
+
+  if (centerLyricsFullscreen) {
+    autoLyricsWidth = Math.min(maxLyricsWidth, safeW * 0.84);
+    autoLyricsCenterX = safeW * 0.5;
+    autoLyricsCenterY = safeH * 0.5;
+  } else if (coversWithLyrics) {
+    if (carouselPosition === 'top') {
+      autoLyricsWidth = Math.min(maxLyricsWidth, safeW * 0.84);
+      autoLyricsCenterX = safeW * 0.5;
+      const bandTop = carousel.bottom + CAROUSEL_DOTS_BAND_PX + CAROUSEL_LYRICS_GAP_PX;
+      const bandBottom = capsule.top - CAROUSEL_LYRICS_GAP_PX;
+      const bandHeight = Math.max(0, bandBottom - bandTop);
+      autoLyricsCenterY = bandTop + bandHeight * 0.5;
+      autoLyricsMaxH = bandHeight > 0 ? Math.min(safeH * 0.46, bandHeight) : safeH * 0.16;
+    } else if (carouselPosition === 'center') {
+      const rightBoxLeft = safeW * 0.58;
+      const rightBoxRight = safeW - RIGHT_LYRICS_EDGE_MARGIN_PX;
+      autoLyricsWidth = Math.max(0, Math.min(maxLyricsWidth, rightBoxRight - rightBoxLeft));
+      autoLyricsCenterX = rightBoxLeft + autoLyricsWidth * 0.5;
+      autoLyricsCenterY = carousel.centerY;
+      autoLyricsMaxH = safeH * 0.46;
+    } else {
+      // 'bottom': free band above the carousel
+      autoLyricsWidth = Math.min(maxLyricsWidth, safeW * 0.84);
+      autoLyricsCenterX = safeW * 0.5;
+      const bandTop =
+        input.clockEnabled && !isClockLeft
+          ? clock.bottom + CAROUSEL_BOTTOM_LYRICS_GAP_PX
+          : safeH * 0.08;
+      const bandBottom = carousel.top - CAROUSEL_BOTTOM_LYRICS_GAP_PX;
+      const bandHeight = Math.max(0, bandBottom - bandTop);
+      autoLyricsCenterY = bandTop + bandHeight * 0.5;
+      autoLyricsMaxH = bandHeight > 0 ? Math.min(safeH * 0.46, bandHeight) : safeH * 0.16;
+    }
+  } else {
+    const lyricsWidthPct = isAppLyricsLayout ? 46 : 84;
+    autoLyricsWidth = Math.min(maxLyricsWidth, safeW * (lyricsWidthPct / 100));
+    const lyricsCenterXPct = isAppLyricsLayout ? 64 : 50;
+    autoLyricsCenterX = safeW * (lyricsCenterXPct / 100);
+    const baseLyricsTopPct = LYRICS_POSITION_TOP_PCT[input.lyricsPosition] ?? 50;
+    autoLyricsCenterY = safeH * (baseLyricsTopPct / 100);
+  }
+
+  const lyricsWidth = autoLyricsWidth;
   const lyricsSizeKey: DesktopLyricsSize = input.lyricsSize ?? 'huge';
   const estLyricsH = safeH * (LYRICS_EST_HEIGHT_VH[lyricsSizeKey] / 100);
   const rawLyricsH =
     input.lyricsMeasuredHeightPx && input.lyricsMeasuredHeightPx > 0
       ? input.lyricsMeasuredHeightPx
       : estLyricsH;
-  const maxLyricsH = Math.max(0, safeH - LYRICS_VIEWPORT_MARGIN_PX * 2);
+  const maxLyricsH = Math.max(0, Math.min(safeH - LYRICS_VIEWPORT_MARGIN_PX * 2, autoLyricsMaxH));
   const lyricsH = Math.min(maxLyricsH, rawLyricsH);
 
   let lyricsCenterX: number;
@@ -580,19 +672,14 @@ export function resolveLayout(input: LayoutResolverInput): ResolvedLayout {
     lyricsCenterY = clamped.centerY;
     lyricsHasUserPos = true;
   } else {
-    const lyricsCenterXPct = centerLyricsFullscreen ? 50 : isAppLyricsLayout ? 64 : 50;
-    const rawCenterX = safeW * (lyricsCenterXPct / 100);
     const minCenterX = LYRICS_VIEWPORT_MARGIN_PX + lyricsWidth * 0.5;
     const maxCenterX = Math.max(minCenterX, safeW - LYRICS_VIEWPORT_MARGIN_PX - lyricsWidth * 0.5);
-    lyricsCenterX = Math.min(maxCenterX, Math.max(minCenterX, rawCenterX));
-
-    const baseLyricsTopPct = centerLyricsFullscreen
-      ? 50
-      : (LYRICS_POSITION_TOP_PCT[input.lyricsPosition] ?? 50);
-    lyricsCenterY = safeH * (baseLyricsTopPct / 100);
+    lyricsCenterX = Math.min(maxCenterX, Math.max(minCenterX, autoLyricsCenterX));
+    lyricsCenterY = autoLyricsCenterY;
 
     // Move lyrics just below clock (24px gap) if they would overlap horizontally & vertically
-    if (!centerLyricsFullscreen && input.clockEnabled && input.lyricsEnabled) {
+    // (Skip for coversWithLyrics top/bottom/center where bands are already computed relative to clock/carousel)
+    if (!centerLyricsFullscreen && !coversWithLyrics && input.clockEnabled && input.lyricsEnabled) {
       const lyricsLeft = lyricsCenterX - lyricsWidth * 0.5;
       const lyricsRight = lyricsCenterX + lyricsWidth * 0.5;
       const lyricsTopTmp = lyricsCenterY - lyricsH * 0.5;
@@ -652,6 +739,7 @@ export function resolveLayout(input: LayoutResolverInput): ResolvedLayout {
     left: Math.max(LYRICS_VIEWPORT_MARGIN_PX, lyricsCenterX - lyricsWidth * 0.5),
     width: lyricsWidth,
     height: lyricsH,
+    maxHeight: autoLyricsMaxH,
     leftCss: formatPct((lyricsCenterX / safeW) * 100),
     topCss: formatPct((lyricsCenterY / safeH) * 100),
     widthCss: formatPct((lyricsWidth / safeW) * 100),

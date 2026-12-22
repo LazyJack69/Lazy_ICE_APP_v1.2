@@ -1522,6 +1522,44 @@ export const Settings: React.FC<{
 
                   <div className="h-px bg-white/[0.07]" />
 
+                  {/* Section Lecture */}
+                  <section
+                    className={`transition-opacity duration-300 ${
+                      spotifyAuth.connected ? 'opacity-100' : 'opacity-40'
+                    }`}
+                  >
+                    <h2 className="mb-2.5 text-[11px] font-normal uppercase tracking-[0.12em] text-white/45">
+                      Lecture
+                    </h2>
+                    <div className="space-y-2">
+                      <Toggle
+                        label="Enchaîner avec des titres proches"
+                        checked={settings.playback.radio}
+                        accentColor={accentColor}
+                        onChange={(radio) =>
+                          updateSettings((prev) => ({
+                            ...prev,
+                            playback: {
+                              ...prev.playback,
+                              radio,
+                            },
+                          }))
+                        }
+                      />
+                      <p className="text-[12px] leading-snug text-white/55">
+                        Quand tu lances un titre seul, Lazy Ice ajoute ensuite des titres du même
+                        style, comme la radio de Spotify.
+                      </p>
+                      {!spotifyAuth.connected && (
+                        <p className="text-[12px] leading-snug text-white/55">
+                          Connecte Spotify pour l&apos;utiliser
+                        </p>
+                      )}
+                    </div>
+                  </section>
+
+                  <div className="h-px bg-white/[0.07]" />
+
                   {/* Section Clips */}
                   <section
                     ref={clipsSectionRef}
@@ -3383,6 +3421,30 @@ export const Settings: React.FC<{
                             );
                           })}
                         </div>
+                      </div>
+
+                      <div className="space-y-1">
+                        <Toggle
+                          label="Paroles avec les pochettes"
+                          checked={settings.app.carousel.lyrics}
+                          accentColor={accentColor}
+                          onChange={(lyrics) =>
+                            updateSettings((prev) => ({
+                              ...prev,
+                              app: {
+                                ...prev.app,
+                                carousel: {
+                                  ...prev.app.carousel,
+                                  lyrics,
+                                },
+                              },
+                            }))
+                          }
+                        />
+                        <p className="text-[12px] leading-snug text-white/55">
+                          En haut : paroles en dessous · Au centre : paroles à droite · En bas :
+                          paroles au-dessus
+                        </p>
                       </div>
 
                       <Slider

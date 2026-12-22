@@ -83,6 +83,11 @@ export type LogoSettings = {
   [key: string]: unknown;
 };
 
+export type PlaybackSettings = {
+  radio: boolean;
+  [key: string]: unknown;
+};
+
 export type ColorsSettings = {
   useArtwork: boolean;
   primary: string;
@@ -103,6 +108,7 @@ export type AppSettings = {
   carousel: {
     position: AppCarouselPosition;
     size: number;
+    lyrics: boolean;
   };
   player: {
     size: AppPlayerSize;
@@ -263,6 +269,7 @@ export type Settings = {
   colors: ColorsSettings;
   source: 'auto' | 'spotify' | 'browser' | string;
   video: VideoSettings;
+  playback: PlaybackSettings;
   logo: LogoSettings;
   [key: string]: unknown;
 };
