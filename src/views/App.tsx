@@ -266,6 +266,10 @@ export const AppView: React.FC<AppViewProps> = ({
   const capsuleRowRef = useRef<HTMLDivElement | null>(null);
   const capsuleTrackMeasureRef = useRef<HTMLDivElement | null>(null);
   const capsuleSearchWrapperRef = useRef<HTMLDivElement | null>(null);
+  const extraControlsGridRef = useRef<HTMLDivElement | null>(null);
+  const capsuleHoverTimerRef = useRef<number | null>(null);
+  const extraAnimatingRef = useRef<boolean>(false);
+  const extraAnimFallbackTimerRef = useRef<number | null>(null);
   const [capsuleMeasuredSize, setCapsuleMeasuredSize] = useState<{
     width: number;
     height: number;
@@ -757,8 +761,42 @@ export const AppView: React.FC<AppViewProps> = ({
   const hasExtraControls = Boolean(track) && (isSpotifyConnected || volumeState.available);
   const extraControlsOpen =
     hasExtraControls && (capsuleHovered || capsuleFocused || devicePickerOpen);
+  const prevExtraControlsOpenRef = useRef<boolean>(extraControlsOpen);
   const isWideSearchViewport = viewportWidth >= 1100;
   const showCompactSearchBtn = !isWideSearchViewport || forceCompactSearch;
+
+  const clearCapsuleHoverTimer = useCallback(() => {
+    if (capsuleHoverTimerRef.current !== null) {
+      window.clearTimeout(capsuleHoverTimerRef.current);
+      capsuleHoverTimerRef.current = null;
+    }
+  }, []);
+
+  const handleCapsulePointerEnter = useCallback(() => {
+    clearCapsuleHoverTimer();
+    capsuleHoverTimerRef.current = window.setTimeout(() => {
+      capsuleHoverTimerRef.current = null;
+      setCapsuleHovered(true);
+    }, 80);
+  }, [clearCapsuleHoverTimer]);
+
+  const handleCapsulePointerLeave = useCallback(() => {
+    clearCapsuleHoverTimer();
+    capsuleHoverTimerRef.current = window.setTimeout(() => {
+      capsuleHoverTimerRef.current = null;
+      setCapsuleHovered(false);
+    }, 250);
+  }, [clearCapsuleHoverTimer]);
+
+  useEffect(() => {
+    if (!track) {
+      clearCapsuleHoverTimer();
+      setCapsuleHovered(false);
+    }
+    return () => {
+      clearCapsuleHoverTimer();
+    };
+  }, [track, clearCapsuleHoverTimer]);
 
   // Reset safety overrides when inputs change or window resizes so widening/shortening restores full controls
   const resetCapsuleOverrides = useCallback(() => {
@@ -772,7 +810,6 @@ export const AppView: React.FC<AppViewProps> = ({
     resetCapsuleOverrides,
     track?.title,
     track?.artist,
-    extraControlsOpen,
     playerScale,
     viewportWidth,
     isSpotifyConnected,
@@ -785,6 +822,8 @@ export const AppView: React.FC<AppViewProps> = ({
   }, [resetCapsuleOverrides]);
 
   const checkCapsuleLayout = useCallback(() => {
+    if (extraAnimatingRef.current) return;
+
     const outerEl = capsuleOuterRef.current;
     let isAtMaxWidth = false;
     if (outerEl) {
@@ -825,14 +864,54 @@ export const AppView: React.FC<AppViewProps> = ({
     }
   }, [viewportWidth, showCompactSearchBtn, playerScale, forceTitleMin]);
 
+  const finishExtraControlsTransition = useCallback(() => {
+    if (extraAnimFallbackTimerRef.current !== null) {
+      window.clearTimeout(extraAnimFallbackTimerRef.current);
+      extraAnimFallbackTimerRef.current = null;
+    }
+    if (!extraAnimatingRef.current) return;
+    extraAnimatingRef.current = false;
+    if (!extraControlsOpen) {
+      resetCapsuleOverrides();
+    }
+    window.requestAnimationFrame(() => {
+      checkCapsuleLayout();
+    });
+  }, [extraControlsOpen, resetCapsuleOverrides, checkCapsuleLayout]);
+
+  // Defer overflow checks until the extra-controls width animation ends (transitionend or fallback timer)
+  useEffect(() => {
+    if (prevExtraControlsOpenRef.current === extraControlsOpen) return;
+    prevExtraControlsOpenRef.current = extraControlsOpen;
+
+    extraAnimatingRef.current = true;
+    if (extraAnimFallbackTimerRef.current !== null) {
+      window.clearTimeout(extraAnimFallbackTimerRef.current);
+      extraAnimFallbackTimerRef.current = null;
+    }
+
+    const fallbackDelayMs = reducedMotion ? 140 : extraControlsOpen ? 320 : 440;
+    extraAnimFallbackTimerRef.current = window.setTimeout(() => {
+      finishExtraControlsTransition();
+    }, fallbackDelayMs);
+
+    return () => {
+      if (extraAnimFallbackTimerRef.current !== null) {
+        window.clearTimeout(extraAnimFallbackTimerRef.current);
+        extraAnimFallbackTimerRef.current = null;
+      }
+    };
+  }, [extraControlsOpen, reducedMotion, finishExtraControlsTransition]);
+
   useLayoutEffect(() => {
-    checkCapsuleLayout();
+    if (!extraAnimatingRef.current) {
+      checkCapsuleLayout();
+    }
   }, [
     checkCapsuleLayout,
     track?.title,
     track?.artist,
     track?.source,
-    extraControlsOpen,
     playerScale,
     viewportWidth,
     isSpotifyConnected,
@@ -848,7 +927,7 @@ export const AppView: React.FC<AppViewProps> = ({
     if (capsuleTrackMeasureRef.current) ro.observe(capsuleTrackMeasureRef.current);
     if (capsuleSearchWrapperRef.current) ro.observe(capsuleSearchWrapperRef.current);
     return () => ro.disconnect();
-  }, [checkCapsuleLayout, track, showCompactSearchBtn, extraControlsOpen]);
+  }, [checkCapsuleLayout, track, showCompactSearchBtn]);
 
   // Interactive seek bar state (always enabled even without Spotify)
   const seekBarRef = useRef<HTMLDivElement | null>(null);
@@ -2060,8 +2139,8 @@ export const AppView: React.FC<AppViewProps> = ({
         ) : (
           <div
             ref={capsuleOuterRef}
-            onMouseEnter={() => setCapsuleHovered(true)}
-            onMouseLeave={() => setCapsuleHovered(false)}
+            onPointerEnter={handleCapsulePointerEnter}
+            onPointerLeave={handleCapsulePointerLeave}
             onFocus={(e) => {
               if (e.target !== searchInputRef.current) {
                 setCapsuleFocused(true);
@@ -2236,90 +2315,134 @@ export const AppView: React.FC<AppViewProps> = ({
                 </div>
               </div>
 
-              {/* 4. Extra controls (flat siblings in innerRow so flexbox shrink order applies globally) */}
-              {extraControlsOpen && (
-                <>
-                  {isSpotifyConnected && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => toggleLike()}
-                        aria-label={playback.liked ? 'Retirer des favoris' : "J'aime"}
-                        title={playback.liked ? 'Retirer des favoris' : "J'aime"}
-                        className="flex shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
-                        style={{
-                          width: pxScale(32),
-                          height: pxScale(32),
-                          color: playback.liked ? dominantColor : 'rgba(255,255,255,0.55)',
-                        }}
-                      >
-                        <HeartIcon size={Math.round(15 * playerScale)} filled={playback.liked} />
-                      </button>
+              {/* 4. Extra controls (always mounted when available, smoothly animated via CSS grid track) */}
+              {hasExtraControls && (
+                <div
+                  ref={extraControlsGridRef}
+                  onTransitionEnd={(e) => {
+                    if (
+                      e.target === e.currentTarget &&
+                      e.propertyName === 'grid-template-columns'
+                    ) {
+                      finishExtraControlsTransition();
+                    }
+                  }}
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: extraControlsOpen ? '1fr' : '0fr',
+                    flex: '0 1 auto',
+                    flexShrink: 10,
+                    minWidth: 0,
+                    marginRight: extraControlsOpen ? '0px' : `-${Math.round(10 * playerScale)}px`,
+                    transition: reducedMotion
+                      ? 'none'
+                      : extraControlsOpen
+                        ? 'grid-template-columns 300ms cubic-bezier(0.16,1,0.3,1), margin-right 300ms cubic-bezier(0.16,1,0.3,1)'
+                        : 'grid-template-columns 300ms cubic-bezier(0.16,1,0.3,1) 120ms, margin-right 300ms cubic-bezier(0.16,1,0.3,1) 120ms',
+                  }}
+                >
+                  <div
+                    aria-hidden={!extraControlsOpen}
+                    className={`flex min-w-0 items-center overflow-hidden ${
+                      extraControlsOpen ? 'pointer-events-auto' : 'pointer-events-none'
+                    }`}
+                    style={{
+                      gap: pxScale(10),
+                      opacity: extraControlsOpen ? 1 : 0,
+                      transition: reducedMotion
+                        ? 'opacity 120ms ease-out'
+                        : extraControlsOpen
+                          ? 'opacity 200ms ease-out 80ms'
+                          : 'opacity 120ms ease-out',
+                    }}
+                  >
+                    {isSpotifyConnected && (
+                      <>
+                        <button
+                          type="button"
+                          tabIndex={extraControlsOpen ? undefined : -1}
+                          onClick={() => toggleLike()}
+                          aria-label={playback.liked ? 'Retirer des favoris' : "J'aime"}
+                          title={playback.liked ? 'Retirer des favoris' : "J'aime"}
+                          className="flex shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+                          style={{
+                            width: pxScale(32),
+                            height: pxScale(32),
+                            color: playback.liked ? dominantColor : 'rgba(255,255,255,0.55)',
+                          }}
+                        >
+                          <HeartIcon size={Math.round(15 * playerScale)} filled={playback.liked} />
+                        </button>
 
-                      <button
-                        type="button"
-                        aria-label="Lecture aléatoire"
-                        title="Lecture aléatoire"
-                        aria-pressed={playback.shuffle}
-                        onClick={() => setShuffle(!playback.shuffle)}
-                        className="flex shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
-                        style={{
-                          width: pxScale(32),
-                          height: pxScale(32),
-                          color: playback.shuffle ? dominantColor : 'rgba(255,255,255,0.55)',
-                        }}
-                      >
-                        <ShuffleIcon size={Math.round(15 * playerScale)} />
-                      </button>
+                        <button
+                          type="button"
+                          tabIndex={extraControlsOpen ? undefined : -1}
+                          aria-label="Lecture aléatoire"
+                          title="Lecture aléatoire"
+                          aria-pressed={playback.shuffle}
+                          onClick={() => setShuffle(!playback.shuffle)}
+                          className="flex shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+                          style={{
+                            width: pxScale(32),
+                            height: pxScale(32),
+                            color: playback.shuffle ? dominantColor : 'rgba(255,255,255,0.55)',
+                          }}
+                        >
+                          <ShuffleIcon size={Math.round(15 * playerScale)} />
+                        </button>
 
-                      <button
-                        type="button"
-                        aria-label="Répéter"
-                        title="Répéter"
-                        onClick={cycleRepeat}
-                        className="flex shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
-                        style={{
-                          width: pxScale(32),
-                          height: pxScale(32),
-                          color:
-                            playback.repeat !== 'off' ? dominantColor : 'rgba(255,255,255,0.55)',
-                        }}
-                      >
-                        <RepeatIcon size={Math.round(15 * playerScale)} mode={playback.repeat} />
-                      </button>
-                    </>
-                  )}
+                        <button
+                          type="button"
+                          tabIndex={extraControlsOpen ? undefined : -1}
+                          aria-label="Répéter"
+                          title="Répéter"
+                          onClick={cycleRepeat}
+                          className="flex shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+                          style={{
+                            width: pxScale(32),
+                            height: pxScale(32),
+                            color:
+                              playback.repeat !== 'off' ? dominantColor : 'rgba(255,255,255,0.55)',
+                          }}
+                        >
+                          <RepeatIcon size={Math.round(15 * playerScale)} mode={playback.repeat} />
+                        </button>
+                      </>
+                    )}
 
-                  <VolumeSlider
-                    value={volumeState.value}
-                    muted={volumeState.muted}
-                    available={volumeState.available}
-                    dominantColor={dominantColor}
-                    onChangeVolume={setVolume}
-                    onToggleMuted={setVolumeMuted}
-                    iconSize={Math.round(14 * playerScale)}
-                    sliderWidthPx={Math.round(80 * playerScale)}
-                    minSliderWidthPx={Math.round(48 * playerScale)}
-                    flexShrink={10}
-                    flexible
-                    trackHeightClass="h-[3px]"
-                    thumbSizeClass="h-2 w-2"
-                    sliderContainerHeightClass="h-4"
-                    gapClass="gap-1.5"
-                    wrapperClassName="pl-0.5"
-                    ariaLabel="Volume"
-                  />
-
-                  {isSpotifyConnected && (
-                    <SpotifyDevicePicker
+                    <VolumeSlider
+                      value={volumeState.value}
+                      muted={volumeState.muted}
+                      available={volumeState.available}
                       dominantColor={dominantColor}
-                      buttonSizePx={Math.round(32 * playerScale)}
-                      iconSizePx={Math.round(15 * playerScale)}
-                      onOpenChange={setDevicePickerOpen}
-                      popoverPortalRef={capsuleOuterRef}
+                      onChangeVolume={setVolume}
+                      onToggleMuted={setVolumeMuted}
+                      iconSize={Math.round(14 * playerScale)}
+                      sliderWidthPx={Math.round(80 * playerScale)}
+                      minSliderWidthPx={Math.round(48 * playerScale)}
+                      flexShrink={10}
+                      flexible
+                      tabIndex={extraControlsOpen ? undefined : -1}
+                      trackHeightClass="h-[3px]"
+                      thumbSizeClass="h-2 w-2"
+                      sliderContainerHeightClass="h-4"
+                      gapClass="gap-1.5"
+                      wrapperClassName="pl-0.5"
+                      ariaLabel="Volume"
                     />
-                  )}
-                </>
+
+                    {isSpotifyConnected && (
+                      <SpotifyDevicePicker
+                        dominantColor={dominantColor}
+                        buttonSizePx={Math.round(32 * playerScale)}
+                        iconSizePx={Math.round(15 * playerScale)}
+                        onOpenChange={setDevicePickerOpen}
+                        popoverPortalRef={capsuleOuterRef}
+                        tabIndex={extraControlsOpen ? undefined : -1}
+                      />
+                    )}
+                  </div>
+                </div>
               )}
 
               {/* 5. Always-visible view toggle (shrink-0) */}

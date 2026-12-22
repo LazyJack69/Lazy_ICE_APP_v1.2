@@ -10,6 +10,7 @@ export interface SpotifyDevicePickerProps {
   iconSizePx?: number;
   onOpenChange?: (open: boolean) => void;
   popoverPortalRef?: React.RefObject<HTMLElement | null>;
+  tabIndex?: number;
 }
 
 function renderDeviceTypeIcon(deviceType: string, className?: string) {
@@ -32,6 +33,7 @@ export const SpotifyDevicePicker: React.FC<SpotifyDevicePickerProps> = ({
   iconSizePx = 15,
   onOpenChange,
   popoverPortalRef,
+  tabIndex,
 }) => {
   const {
     spotifyAuth,
@@ -124,6 +126,7 @@ export const SpotifyDevicePicker: React.FC<SpotifyDevicePickerProps> = ({
     <div ref={containerRef} className="relative shrink-0">
       <button
         type="button"
+        tabIndex={tabIndex}
         onClick={handleToggle}
         aria-label={tooltip}
         title={tooltip}

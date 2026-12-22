@@ -21,6 +21,7 @@ export interface VolumeSliderProps {
   gapClass?: string;
   wrapperClassName?: string;
   ariaLabel?: string;
+  tabIndex?: number;
 }
 
 export const VolumeSlider: React.FC<VolumeSliderProps> = ({
@@ -41,6 +42,7 @@ export const VolumeSlider: React.FC<VolumeSliderProps> = ({
   gapClass = 'gap-2',
   wrapperClassName = '',
   ariaLabel = 'Volume',
+  tabIndex,
 }) => {
   const [dragValue, setDragValue] = useState<number | null>(null);
   const isDraggingRef = useRef<boolean>(false);
@@ -143,6 +145,7 @@ export const VolumeSlider: React.FC<VolumeSliderProps> = ({
     >
       <button
         type="button"
+        tabIndex={tabIndex}
         aria-label={muted ? 'Rétablir le son' : 'Couper le son'}
         title={muted ? 'Rétablir le son' : 'Couper le son'}
         aria-pressed={muted}
@@ -179,6 +182,7 @@ export const VolumeSlider: React.FC<VolumeSliderProps> = ({
           max={100}
           value={displayPct}
           aria-label={ariaLabel}
+          tabIndex={tabIndex}
           onChange={handleChange}
           onPointerUp={flushRelease}
           onPointerCancel={flushRelease}
