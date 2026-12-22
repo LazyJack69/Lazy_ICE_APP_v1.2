@@ -3,13 +3,20 @@ import { ArtistPageView } from './ArtistPageView';
 import {
   InstrumentalCountdownDots,
   LYRICS_LEAD_MS,
-  LYRICS_OFFSET_MAX_MS,
-  LYRICS_OFFSET_MIN_MS,
-  LYRICS_OFFSET_STEP_MS,
-  clampLyricsOffset,
   findCountdownGap,
   formatLyricsOffset,
 } from './InstrumentalCountdown';
+import {
+  OFFSET_FINE_MAX_INDEX,
+  OFFSET_FINE_MIN_INDEX,
+  OFFSET_MAX_MS,
+  OFFSET_MIN_MS,
+  OFFSET_STEPS_MS,
+  OFFSET_TICKS,
+  OFFSET_ZERO_INDEX,
+  nearestIndex,
+  nextOffset,
+} from '../utils/lyricsOffset';
 import {
   BackIcon,
   CheckIcon,
@@ -109,11 +116,13 @@ export const SidePanelContent: React.FC<SidePanelContentProps> = ({
 
   // Lyrics offset debounced UI state (always synced back to lyrics.offsetMs from engine)
   const [pendingOffsetMs, setPendingOffsetMs] = useState<number | null>(null);
+  const pendingOffsetRef = useRef<number | null>(null);
   const offsetDebounceTimerRef = useRef<number | null>(null);
   const displayedOffsetMs = pendingOffsetMs !== null ? pendingOffsetMs : lyrics.offsetMs;
 
   useEffect(() => {
     if (offsetDebounceTimerRef.current === null) {
+      pendingOffsetRef.current = null;
       setPendingOffsetMs(null);
     }
   }, [lyrics.offsetMs]);
@@ -132,12 +141,14 @@ export const SidePanelContent: React.FC<SidePanelContentProps> = ({
       window.clearTimeout(offsetDebounceTimerRef.current);
       offsetDebounceTimerRef.current = null;
     }
+    pendingOffsetRef.current = null;
     setPendingOffsetMs(null);
   }, [track?.title]);
 
   const scheduleAbsoluteOffset = useCallback(
     (rawMs: number) => {
-      const next = clampLyricsOffset(rawMs);
+      const next = Math.round(rawMs);
+      pendingOffsetRef.current = next;
       setPendingOffsetMs(next);
       if (offsetDebounceTimerRef.current !== null) {
         window.clearTimeout(offsetDebounceTimerRef.current);
@@ -145,18 +156,19 @@ export const SidePanelContent: React.FC<SidePanelContentProps> = ({
       offsetDebounceTimerRef.current = window.setTimeout(() => {
         offsetDebounceTimerRef.current = null;
         setLyricsOffset(next);
+        pendingOffsetRef.current = null;
         setPendingOffsetMs(null);
       }, 250);
     },
     [setLyricsOffset]
   );
 
-  const scheduleOffsetChange = useCallback(
-    (deltaMs: number) => {
-      const base = pendingOffsetMs !== null ? pendingOffsetMs : lyrics.offsetMs;
-      scheduleAbsoluteOffset(base + deltaMs);
+  const scheduleOffsetStep = useCallback(
+    (dir: 1 | -1) => {
+      const base = pendingOffsetRef.current !== null ? pendingOffsetRef.current : lyrics.offsetMs;
+      scheduleAbsoluteOffset(nextOffset(base, dir));
     },
-    [pendingOffsetMs, lyrics.offsetMs, scheduleAbsoluteOffset]
+    [lyrics.offsetMs, scheduleAbsoluteOffset]
   );
 
   const resetOffsetImmediate = useCallback(() => {
@@ -164,9 +176,15 @@ export const SidePanelContent: React.FC<SidePanelContentProps> = ({
       window.clearTimeout(offsetDebounceTimerRef.current);
       offsetDebounceTimerRef.current = null;
     }
+    pendingOffsetRef.current = 0;
     setPendingOffsetMs(0);
     setLyricsOffset(0);
-    window.setTimeout(() => setPendingOffsetMs(null), 260);
+    window.setTimeout(() => {
+      if (offsetDebounceTimerRef.current === null) {
+        pendingOffsetRef.current = null;
+        setPendingOffsetMs(null);
+      }
+    }, 260);
   }, [setLyricsOffset]);
 
   // "Autres versions" glass sub-panel state
@@ -589,16 +607,17 @@ export const SidePanelContent: React.FC<SidePanelContentProps> = ({
               </div>
 
               {lyrics.synced && !lyrics.instrumental && lyrics.lines.length > 0 && (() => {
-                const sliderOffsetMs = Math.min(
-                  LYRICS_OFFSET_MAX_MS,
-                  Math.max(LYRICS_OFFSET_MIN_MS, displayedOffsetMs)
-                );
-                const sliderPct =
-                  ((sliderOffsetMs - LYRICS_OFFSET_MIN_MS) /
-                    (LYRICS_OFFSET_MAX_MS - LYRICS_OFFSET_MIN_MS)) *
-                  100;
-                const fillLeftPct = Math.min(50, sliderPct);
-                const fillWidthPct = Math.abs(sliderPct - 50);
+                const maxIdx = OFFSET_STEPS_MS.length - 1;
+                const sliderIdx = nearestIndex(displayedOffsetMs);
+                const sliderPct = (sliderIdx / maxIdx) * 100;
+                const zeroPct = (OFFSET_ZERO_INDEX / maxIdx) * 100;
+                const fineLeftPct = (OFFSET_FINE_MIN_INDEX / maxIdx) * 100;
+                const fineWidthPct =
+                  ((OFFSET_FINE_MAX_INDEX - OFFSET_FINE_MIN_INDEX) / maxIdx) * 100;
+                const fillLeftPct = Math.min(zeroPct, sliderPct);
+                const fillWidthPct = Math.abs(sliderPct - zeroPct);
+                const atMin = displayedOffsetMs <= OFFSET_MIN_MS;
+                const atMax = displayedOffsetMs >= OFFSET_MAX_MS;
                 return (
                   <div
                     className="flex flex-col gap-1.5 border-t border-white/[0.05] px-2.5 pb-2 pt-1.5"
@@ -607,12 +626,17 @@ export const SidePanelContent: React.FC<SidePanelContentProps> = ({
                     <div className="flex items-center justify-between gap-2">
                       <button
                         type="button"
-                        aria-label="Retarder les paroles de 0,1 s"
-                        title="Si les paroles arrivent trop tôt, appuie sur +"
-                        onClick={() => scheduleOffsetChange(-LYRICS_OFFSET_STEP_MS)}
-                        className="flex h-6 shrink-0 cursor-pointer items-center justify-center rounded-[6px] border border-white/[0.08] bg-white/[0.05] px-2 text-[11px] font-medium tabular-nums text-white/80 transition-colors hover:bg-white/[0.12] hover:text-white"
+                        aria-label="Plus tôt"
+                        title="Plus tôt"
+                        disabled={atMin}
+                        onClick={() => scheduleOffsetStep(-1)}
+                        className={`flex h-6 min-w-[32px] shrink-0 items-center justify-center rounded-[6px] border border-white/[0.08] bg-white/[0.05] px-2 text-[13px] font-medium leading-none transition-colors ${
+                          atMin
+                            ? 'cursor-not-allowed text-white/25 opacity-60'
+                            : 'cursor-pointer text-white/80 hover:bg-white/[0.12] hover:text-white'
+                        }`}
                       >
-                        −0,1 s
+                        −
                       </button>
                       <span
                         onDoubleClick={resetOffsetImmediate}
@@ -626,52 +650,103 @@ export const SidePanelContent: React.FC<SidePanelContentProps> = ({
                       </span>
                       <button
                         type="button"
-                        aria-label="Avancer les paroles de 0,1 s"
-                        title="Si les paroles arrivent trop tôt, appuie sur +"
-                        onClick={() => scheduleOffsetChange(LYRICS_OFFSET_STEP_MS)}
-                        className="flex h-6 shrink-0 cursor-pointer items-center justify-center rounded-[6px] border border-white/[0.08] bg-white/[0.05] px-2 text-[11px] font-medium tabular-nums text-white/80 transition-colors hover:bg-white/[0.12] hover:text-white"
+                        aria-label="Plus tard"
+                        title="Plus tard"
+                        disabled={atMax}
+                        onClick={() => scheduleOffsetStep(1)}
+                        className={`flex h-6 min-w-[32px] shrink-0 items-center justify-center rounded-[6px] border border-white/[0.08] bg-white/[0.05] px-2 text-[13px] font-medium leading-none transition-colors ${
+                          atMax
+                            ? 'cursor-not-allowed text-white/25 opacity-60'
+                            : 'cursor-pointer text-white/80 hover:bg-white/[0.12] hover:text-white'
+                        }`}
                       >
-                        +0,1 s
+                        +
                       </button>
                     </div>
 
-                    <div className="app-no-drag relative flex h-4 items-center">
-                      {/* Track background */}
-                      <div className="pointer-events-none absolute inset-x-0 h-[3px] rounded-full bg-white/15" />
-                      {/* Active delta bar from 0 */}
-                      {fillWidthPct > 0 && (
+                    <div className="flex flex-col gap-0.5">
+                      <div className="app-no-drag relative flex h-4 items-center">
+                        {/* Track background */}
+                        <div className="pointer-events-none absolute inset-x-0 h-[3px] rounded-full bg-white/12" />
+                        {/* Fine 0,1 s zone highlight (−1 s to +1 s) */}
                         <div
-                          className="pointer-events-none absolute h-[3px] rounded-full"
+                          aria-hidden="true"
+                          className="pointer-events-none absolute h-[3px] rounded-full bg-white/30"
                           style={{
-                            left: `${fillLeftPct}%`,
-                            width: `${fillWidthPct}%`,
-                            backgroundColor: dominantColor,
+                            left: `${fineLeftPct}%`,
+                            width: `${fineWidthPct}%`,
                           }}
                         />
-                      )}
-                      {/* Tick at 0 */}
-                      <div
-                        aria-hidden="true"
-                        className="pointer-events-none absolute left-1/2 h-2.5 w-[1.5px] -translate-x-1/2 rounded-full bg-white/55"
-                      />
-                      {/* Round white thumb */}
-                      <div
-                        aria-hidden="true"
-                        className="pointer-events-none absolute top-1/2 h-[11px] w-[11px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-[0_1px_6px_rgba(0,0,0,0.5)]"
-                        style={{ left: `${sliderPct}%` }}
-                      />
-                      {/* Native accessible range overlay */}
-                      <input
-                        type="range"
-                        aria-label="Décalage des paroles"
-                        title="Si les paroles arrivent trop tôt, appuie sur +"
-                        min={LYRICS_OFFSET_MIN_MS}
-                        max={LYRICS_OFFSET_MAX_MS}
-                        step={LYRICS_OFFSET_STEP_MS}
-                        value={sliderOffsetMs}
-                        onChange={(e) => scheduleAbsoluteOffset(Number(e.target.value))}
-                        className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
-                      />
+                        {/* Active delta bar from 0 */}
+                        {fillWidthPct > 0 && (
+                          <div
+                            className="pointer-events-none absolute h-[3px] rounded-full"
+                            style={{
+                              left: `${fillLeftPct}%`,
+                              width: `${fillWidthPct}%`,
+                              backgroundColor: dominantColor,
+                            }}
+                          />
+                        )}
+                        {/* Ticks at −5, −1, 0, +1, +5 */}
+                        {OFFSET_TICKS.map((tick) => {
+                          const pct = (tick.index / maxIdx) * 100;
+                          const isZero = tick.ms === 0;
+                          return (
+                            <div
+                              key={tick.ms}
+                              aria-hidden="true"
+                              className={`pointer-events-none absolute -translate-x-1/2 rounded-full ${
+                                isZero ? 'h-2.5 w-[1.5px] bg-white/60' : 'h-2 w-px bg-white/40'
+                              }`}
+                              style={{ left: `${pct}%` }}
+                            />
+                          );
+                        })}
+                        {/* Round white thumb */}
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none absolute top-1/2 h-[11px] w-[11px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-[0_1px_6px_rgba(0,0,0,0.5)]"
+                          style={{ left: `${sliderPct}%` }}
+                        />
+                        {/* Native accessible range overlay (index 0..36) */}
+                        <input
+                          type="range"
+                          aria-label="Décalage des paroles"
+                          title="Si les paroles arrivent trop tôt, appuie sur +"
+                          min={0}
+                          max={maxIdx}
+                          step={1}
+                          value={sliderIdx}
+                          onChange={(e) => {
+                            const idx = Number(e.target.value);
+                            if (idx >= 0 && idx < OFFSET_STEPS_MS.length) {
+                              scheduleAbsoluteOffset(OFFSET_STEPS_MS[idx]);
+                            }
+                          }}
+                          className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
+                        />
+                      </div>
+
+                      {/* Tick labels */}
+                      <div aria-hidden="true" className="relative h-3 w-full">
+                        {OFFSET_TICKS.map((tick) => {
+                          const pct = (tick.index / maxIdx) * 100;
+                          const isFirst = tick.index === 0;
+                          const isLast = tick.index === maxIdx;
+                          return (
+                            <span
+                              key={tick.ms}
+                              className={`absolute top-0 select-none text-[9.5px] leading-none tabular-nums text-white/40 ${
+                                isFirst ? 'left-0' : isLast ? 'right-0' : '-translate-x-1/2'
+                              }`}
+                              style={!isFirst && !isLast ? { left: `${pct}%` } : undefined}
+                            >
+                              {tick.label}
+                            </span>
+                          );
+                        })}
+                      </div>
                     </div>
                   </div>
                 );

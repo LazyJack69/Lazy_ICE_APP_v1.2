@@ -7,11 +7,8 @@ import {
 import { CleanDesktopButton, useCleanDesktop } from '../components/CleanDesktopButton';
 import { CoverCardsCarousel } from '../components/CoverCardsCarousel';
 import { FloatingListenList } from '../components/FloatingListenList';
-import {
-  LYRICS_OFFSET_STEP_MS,
-  clampLyricsOffset,
-  formatLyricsOffset,
-} from '../components/InstrumentalCountdown';
+import { formatLyricsOffset } from '../components/InstrumentalCountdown';
+import { nextOffset } from '../utils/lyricsOffset';
 import { Logo } from '../components/Logo';
 import { SearchOverlay } from '../components/SearchOverlay';
 import { SidePanelContent, type SidePanelTab } from '../components/SidePanelContent';
@@ -1240,8 +1237,8 @@ export const AppView: React.FC<AppViewProps> = ({
         const currLyrics = lyricsRef.current;
         if (track && currLyrics.synced && !currLyrics.instrumental && currLyrics.lines.length > 0) {
           e.preventDefault();
-          const delta = e.key === ']' ? LYRICS_OFFSET_STEP_MS : -LYRICS_OFFSET_STEP_MS;
-          const next = clampLyricsOffset(localLyricsOffsetRef.current + delta);
+          const dir: 1 | -1 = e.key === ']' ? 1 : -1;
+          const next = nextOffset(localLyricsOffsetRef.current, dir);
           localLyricsOffsetRef.current = next;
           setLyricsOffset(next);
           pushToast({
