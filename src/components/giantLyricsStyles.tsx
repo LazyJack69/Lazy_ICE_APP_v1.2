@@ -1065,12 +1065,15 @@ export const LyricLineRenderer: React.FC<LyricLineRenderProps> = ({
   );
   const interactive = Boolean(refs) && !isExiting;
 
-  const renderRows = (renderWord: (wordIndex: number) => React.ReactNode) => {
+  const renderRows = (
+    renderWord: (wordIndex: number) => React.ReactNode,
+    isGhost = false
+  ) => {
     const rowLineHeight = isStack ? 1.05 : style === 'cinema' ? 1.24 : 1.18;
     return indexedRows.map((rowIndices, rIdx) => (
       <div
-        key={`${slot.key}-row-${rIdx}`}
-        data-lyric-row="true"
+        key={`${slot.key}-${isGhost ? 'ghost-' : ''}row-${rIdx}`}
+        {...(isGhost ? { 'data-lyric-ghost': 'true' } : { 'data-lyric-row': 'true' })}
         className={isStack ? 'block whitespace-nowrap text-center' : 'block text-center'}
         style={{ lineHeight: rowLineHeight, overflow: 'visible' }}
       >
@@ -1296,6 +1299,7 @@ export const LyricLineRenderer: React.FC<LyricLineRenderProps> = ({
                         : undefined
                     }
                     aria-hidden="true"
+                    data-lyric-ghost="true"
                     className="pointer-events-none absolute inset-0 inline-block will-change-transform"
                     style={{
                       ...colorStyle,
@@ -1314,6 +1318,7 @@ export const LyricLineRenderer: React.FC<LyricLineRenderProps> = ({
                         : undefined
                     }
                     aria-hidden="true"
+                    data-lyric-ghost="true"
                     className="pointer-events-none absolute inset-0 inline-block will-change-transform"
                     style={{
                       ...colorStyle,
@@ -1358,11 +1363,14 @@ export const LyricLineRenderer: React.FC<LyricLineRenderProps> = ({
       opacity: 0,
     };
     const renderGhostText = () =>
-      renderRows((i) => (
-        <span style={i === accentIdx ? { fontSize: '1.08em' } : undefined}>
-          {slot.words[i]}
-        </span>
-      ));
+      renderRows(
+        (i) => (
+          <span style={i === accentIdx ? { fontSize: '1.08em' } : undefined}>
+            {slot.words[i]}
+          </span>
+        ),
+        true
+      );
 
     return (
       <div className="relative w-full">
@@ -1373,6 +1381,7 @@ export const LyricLineRenderer: React.FC<LyricLineRenderProps> = ({
                 if (refs) refs.glitchRedRef = el;
               }}
               aria-hidden="true"
+              data-lyric-ghost="true"
               className="pointer-events-none absolute inset-0 will-change-transform"
               style={{ ...glitchCopyStyle, color: 'rgba(255, 48, 88, 0.92)' }}
             >
@@ -1383,6 +1392,7 @@ export const LyricLineRenderer: React.FC<LyricLineRenderProps> = ({
                 if (refs) refs.glitchCyanRef = el;
               }}
               aria-hidden="true"
+              data-lyric-ghost="true"
               className="pointer-events-none absolute inset-0 will-change-transform"
               style={{ ...glitchCopyStyle, color: 'rgba(0, 240, 255, 0.92)' }}
             >

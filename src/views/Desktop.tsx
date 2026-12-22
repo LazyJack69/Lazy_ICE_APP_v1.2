@@ -1806,7 +1806,9 @@ export const GiantLyrics: React.FC<GiantLyricsProps> = ({
     }
     if (safetyGuardRef.current.count >= MAX_SAFETY_ITERATIONS) return;
 
-    const rowNodes = Array.from(lineEl.querySelectorAll<HTMLElement>('[data-lyric-row="true"]'));
+    const rowNodes = Array.from(
+      lineEl.querySelectorAll<HTMLElement>('[data-lyric-row="true"]')
+    ).filter((row) => !row.closest('[data-lyric-ghost="true"], [aria-hidden="true"]'));
     if (rowNodes.length === 0) return;
 
     const boxCs = window.getComputedStyle(lineEl);
@@ -1851,23 +1853,36 @@ export const GiantLyrics: React.FC<GiantLyricsProps> = ({
       overflows = true;
     }
 
-    for (const row of rowNodes) {
-      if (row.scrollWidth > boxUsableWidth + 0.5) {
-        overflows = true;
-        break;
+    // Measure real rows without any transient glitch jitter transform
+    const glitchEl = effectiveStyle === 'glitch' ? styleRefsRef.current.lineContainerRef : null;
+    const prevGlitchTransform = glitchEl ? glitchEl.style.transform : '';
+    if (glitchEl && prevGlitchTransform) {
+      glitchEl.style.transform = 'none';
+    }
+
+    try {
+      for (const row of rowNodes) {
+        if (row.scrollWidth > boxUsableWidth + 0.5) {
+          overflows = true;
+          break;
+        }
+        const rect = row.getBoundingClientRect();
+        if (rect.width <= 0 && rect.height <= 0) continue;
+        if (
+          rect.left < boundLeft + marginX - 0.5 ||
+          rect.right > boundRight - marginX + 0.5 ||
+          rect.top < boundTop + marginY - 0.5 ||
+          rect.bottom > boundBottom - marginY + 0.5
+        ) {
+          overflows = true;
+          break;
+        }
+        totalRowRectH += rect.height;
       }
-      const rect = row.getBoundingClientRect();
-      if (rect.width <= 0 && rect.height <= 0) continue;
-      if (
-        rect.left < boundLeft + marginX - 0.5 ||
-        rect.right > boundRight - marginX + 0.5 ||
-        rect.top < boundTop + marginY - 0.5 ||
-        rect.bottom > boundBottom - marginY + 0.5
-      ) {
-        overflows = true;
-        break;
+    } finally {
+      if (glitchEl && prevGlitchTransform) {
+        glitchEl.style.transform = prevGlitchTransform;
       }
-      totalRowRectH += rect.height;
     }
 
     if (!overflows && maxScreenH > 0 && totalRowRectH > maxScreenH + 2) {

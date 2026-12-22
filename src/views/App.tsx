@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ArtworkBackground,
   VideoClipBackground,
@@ -246,8 +246,10 @@ export const AppView: React.FC<AppViewProps> = ({
   const [devicePickerOpen, setDevicePickerOpen] = useState<boolean>(false);
   const [capsuleHovered, setCapsuleHovered] = useState<boolean>(false);
   const [capsuleFocused, setCapsuleFocused] = useState<boolean>(false);
+  const [searchInputFocused, setSearchInputFocused] = useState<boolean>(false);
   const [failedCovers, setFailedCovers] = useState<Record<string, boolean>>({});
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const compactSearchInputRef = useRef<HTMLInputElement | null>(null);
   const sourcePickerRef = useRef<HTMLDivElement | null>(null);
 
   // Capsule content-fitted width measurement refs (for crisp 300ms CSS width transitions)
@@ -256,17 +258,19 @@ export const AppView: React.FC<AppViewProps> = ({
   const capsuleLeftRef = useRef<HTMLDivElement | null>(null);
   const capsuleTrackMeasureRef = useRef<HTMLDivElement | null>(null);
   const capsuleExtraInnerRef = useRef<HTMLDivElement | null>(null);
+  const capsuleViewBtnRef = useRef<HTMLButtonElement | null>(null);
   const capsuleRightRef = useRef<HTMLDivElement | null>(null);
+  const lastVolSliderWRef = useRef<number>(80);
   const [capsuleMeasuredSize, setCapsuleMeasuredSize] = useState<{
     width: number;
     height: number;
   } | null>(null);
   const [capsuleWidths, setCapsuleWidths] = useState<{
     left: number;
-    track: number;
-    extra: number;
-    right: number;
-  }>({ left: 0, track: 0, extra: 0, right: 0 });
+    titleText: number;
+    extraFixed: number;
+    viewBtn: number;
+  }>({ left: 0, titleText: 0, extraFixed: 0, viewBtn: 0 });
 
   // Customise mode state (§5.9 item 13)
   const [customiseMode, setCustomiseMode] = useState<boolean>(false);
@@ -734,11 +738,132 @@ export const AppView: React.FC<AppViewProps> = ({
   // Measure capsule groups so width fits content and animates smoothly (300ms) on track change & hover
   const playerScale = layout.capsule.scale;
   const pxScale = useCallback((n: number) => `${Math.round(n * playerScale)}px`, [playerScale]);
+  const aboveCapsuleBottomPx = Math.max(
+    16,
+    Math.min(
+      Math.max(16, viewportHeight - 100),
+      Math.round(viewportHeight - layout.capsule.top + 16)
+    )
+  );
+  const hasExtraControls = Boolean(track) && (isSpotifyConnected || volumeState.available);
+  const extraControlsOpen =
+    hasExtraControls && (capsuleHovered || capsuleFocused || devicePickerOpen);
+
+  const capsulePlan = useMemo(() => {
+    const gapPx = Math.round(10 * playerScale);
+    const padX = Math.round(10 * playerScale);
+    const coverW = Math.round(38 * playerScale);
+    const borderPx = 2;
+    const isWideSearchViewport = viewportWidth >= 1100;
+    const minSearchBtnW = Math.round(34 * playerScale);
+    const fullSearchW = isWideSearchViewport ? Math.round(176 * playerScale) : minSearchBtnW;
+    const collapseSearchFloorW = Math.round(92 * playerScale);
+    const fullVolW = Math.round(80 * playerScale);
+    const minVolW = Math.round(48 * playerScale);
+    const maxTitleTextW = Math.round(380 * playerScale);
+    const minTitleTextW = Math.round(140 * playerScale);
+    const maxCapW = Math.min(980, Math.round(viewportWidth * 0.92));
+    const minCapW = Math.min(540, maxCapW);
+
+    const measuredReady =
+      capsuleWidths.left > 0 && capsuleWidths.viewBtn > 0 && capsuleWidths.titleText > 0;
+    const desiredTitleTextW = Math.min(maxTitleTextW, capsuleWidths.titleText);
+
+    const fixedBaseW =
+      capsuleWidths.left +
+      gapPx +
+      coverW +
+      gapPx +
+      (extraControlsOpen ? gapPx + capsuleWidths.extraFixed : 0) +
+      gapPx +
+      capsuleWidths.viewBtn +
+      gapPx +
+      padX * 2 +
+      borderPx;
+
+    let searchW = fullSearchW;
+    let volW = extraControlsOpen ? fullVolW : 0;
+    let titleTextW = desiredTitleTextW;
+    let overflow = measuredReady
+      ? Math.max(0, fixedBaseW + titleTextW + volW + searchW - maxCapW)
+      : 0;
+
+    // 1. Shrink search field first (down to 34px*scale round button; keep >= 92px*scale while actively typing)
+    if (overflow > 0 && isWideSearchViewport) {
+      const searchFloor = searchInputFocused ? collapseSearchFloorW : minSearchBtnW;
+      const take = Math.min(overflow, Math.max(0, searchW - searchFloor));
+      searchW -= take;
+      overflow -= take;
+    }
+
+    // 2. Shrink volume slider next (80 -> 48 * scale)
+    if (overflow > 0 && extraControlsOpen) {
+      const take = Math.min(overflow, Math.max(0, volW - minVolW));
+      volW -= take;
+      overflow -= take;
+    }
+
+    // 3. Shrink title block last (never below 140 * scale, or its natural width if shorter)
+    if (overflow > 0) {
+      const floorTitle = Math.min(desiredTitleTextW, minTitleTextW);
+      const take = Math.min(overflow, Math.max(0, titleTextW - floorTitle));
+      titleTextW -= take;
+      overflow -= take;
+    }
+
+    // Collapse narrow input cleanly into the 34px*scale round button and reclaim freed space
+    const showCompactSearchBtn =
+      !isWideSearchViewport || (!searchInputFocused && searchW < collapseSearchFloorW);
+    const effectiveSearchW = showCompactSearchBtn ? minSearchBtnW : searchW;
+
+    if (showCompactSearchBtn && isWideSearchViewport) {
+      const freed = searchW - minSearchBtnW;
+      if (freed > 0) {
+        const giveTitle = Math.min(freed, Math.max(0, desiredTitleTextW - titleTextW));
+        titleTextW += giveTitle;
+        const rem = freed - giveTitle;
+        if (rem > 0 && extraControlsOpen) {
+          volW = Math.min(fullVolW, volW + rem);
+        }
+      }
+    }
+
+    const volWRendered = extraControlsOpen ? volW : fullVolW;
+    const rawTargetW = fixedBaseW + titleTextW + volW + effectiveSearchW;
+    const targetCapsuleW = measuredReady
+      ? Math.min(maxCapW, Math.max(minCapW, Math.ceil(rawTargetW)))
+      : null;
+
+    return {
+      gapPx,
+      padX,
+      coverW,
+      minCapW,
+      maxCapW,
+      measuredReady,
+      desiredTitleTextW,
+      titleTextW,
+      searchW: effectiveSearchW,
+      showCompactSearchBtn,
+      showSearchHint: effectiveSearchW >= Math.round(138 * playerScale),
+      volWRendered,
+      targetCapsuleW,
+    };
+  }, [capsuleWidths, extraControlsOpen, playerScale, searchInputFocused, viewportWidth]);
+
+  useLayoutEffect(() => {
+    lastVolSliderWRef.current = capsulePlan.volWRendered;
+  }, [capsulePlan.volWRendered]);
+
   const measureCapsuleGroups = useCallback(() => {
-    const left = capsuleLeftRef.current?.offsetWidth ?? 0;
-    const trackW = capsuleTrackMeasureRef.current?.offsetWidth ?? 0;
-    const extra = capsuleExtraInnerRef.current?.scrollWidth ?? 0;
-    const right = capsuleRightRef.current?.offsetWidth ?? 0;
+    const left = Math.ceil(capsuleLeftRef.current?.getBoundingClientRect().width ?? 0);
+    const titleMeasureEl = capsuleTrackMeasureRef.current;
+    const titleText = titleMeasureEl
+      ? Math.ceil(titleMeasureEl.getBoundingClientRect().width) + 2
+      : 0;
+    const extraRaw = Math.ceil(capsuleExtraInnerRef.current?.scrollWidth ?? 0);
+    const extraFixed = extraRaw > 0 ? Math.max(0, extraRaw - lastVolSliderWRef.current) : 0;
+    const viewBtn = Math.ceil(capsuleViewBtnRef.current?.getBoundingClientRect().width ?? 0);
     const outerW = capsuleOuterRef.current?.offsetWidth ?? 0;
     const outerH = capsuleOuterRef.current?.offsetHeight ?? 0;
     if (outerW > 0 && outerH > 0) {
@@ -749,9 +874,12 @@ export const AppView: React.FC<AppViewProps> = ({
       );
     }
     setCapsuleWidths((prev) =>
-      prev.left === left && prev.track === trackW && prev.extra === extra && prev.right === right
+      prev.left === left &&
+      prev.titleText === titleText &&
+      prev.extraFixed === extraFixed &&
+      prev.viewBtn === viewBtn
         ? prev
-        : { left, track: trackW, extra, right }
+        : { left, titleText, extraFixed, viewBtn }
     );
   }, []);
 
@@ -765,6 +893,7 @@ export const AppView: React.FC<AppViewProps> = ({
     if (capsuleLeftRef.current) ro.observe(capsuleLeftRef.current);
     if (capsuleTrackMeasureRef.current) ro.observe(capsuleTrackMeasureRef.current);
     if (capsuleExtraInnerRef.current) ro.observe(capsuleExtraInnerRef.current);
+    if (capsuleViewBtnRef.current) ro.observe(capsuleViewBtnRef.current);
     if (capsuleRightRef.current) ro.observe(capsuleRightRef.current);
     return () => {
       window.cancelAnimationFrame(rafId);
@@ -1012,7 +1141,9 @@ export const AppView: React.FC<AppViewProps> = ({
         if (customiseMode) return;
         e.preventDefault();
         setSearchOpen(true);
-        window.requestAnimationFrame(() => searchInputRef.current?.focus());
+        window.requestAnimationFrame(() => {
+          (compactSearchInputRef.current ?? searchInputRef.current)?.focus();
+        });
         return;
       }
 
@@ -1695,7 +1826,7 @@ export const AppView: React.FC<AppViewProps> = ({
         />
       )}
 
-      {/* Search Overlay (keeps bottom player bar visible so typing stays natural) */}
+      {/* Search Overlay (veil covers the entire window behind the capsule player) */}
       <SearchOverlay
         open={searchOpen}
         query={searchQuery}
@@ -1707,17 +1838,20 @@ export const AppView: React.FC<AppViewProps> = ({
           setSearchOpen(false);
           openSettingsAt('general', 'spotify');
         }}
-        className="inset-x-0 bottom-[102px] top-0 items-end px-6 pb-4 pt-16"
+        className="inset-0 items-end px-6 pt-16"
+        style={{ paddingBottom: `${aboveCapsuleBottomPx}px` }}
       />
 
-      {/* Compact floating search input for narrow windows (< 1100px) when search overlay is open */}
-      {searchOpen && (
+      {/* Compact floating search input when the capsule shows only the round search button */}
+      {searchOpen && (!track ? viewportWidth < 1100 : capsulePlan.showCompactSearchBtn) && (
         <div
-          className="absolute inset-x-0 bottom-[102px] z-50 flex justify-center px-6 min-[1100px]:hidden"
+          className="absolute inset-x-0 z-50 flex justify-center px-6"
+          style={{ bottom: `${aboveCapsuleBottomPx}px` }}
         >
           <div className="lazyice-glass relative flex w-full max-w-[360px] items-center px-3 py-1.5" style={{ borderRadius: '9999px' }}>
             <SearchIcon size={14} className="pointer-events-none shrink-0 text-white/55" />
             <input
+              ref={compactSearchInputRef}
               type="text"
               autoFocus
               value={searchQuery}
@@ -1807,14 +1941,19 @@ export const AppView: React.FC<AppViewProps> = ({
       </aside>
 
       {/* Layer 6: Toasts bottom center above player bar */}
-      <ToastContainer className="pointer-events-none absolute inset-x-0 bottom-[104px] z-50 px-4" />
+      <div
+        className="pointer-events-none absolute inset-x-0 z-50 px-4"
+        style={{ bottom: `${aboveCapsuleBottomPx}px` }}
+      >
+        <ToastContainer className="w-full" />
+      </div>
 
       {/* Bottom-left Eye toggle button for « Paroles seules » + Brush button for « Personnaliser l'affichage » */}
       <div
         style={{
           bottom: `${Math.round(CAPSULE_BOTTOM_PX + (layout.capsule.heightPx - 34) / 2)}px`,
         }}
-        className="app-no-drag absolute left-[24px] z-40 flex items-center gap-[8px]"
+        className="app-no-drag absolute left-[24px] z-[35] flex items-center gap-[8px]"
       >
         <button
           type="button"
@@ -1849,9 +1988,9 @@ export const AppView: React.FC<AppViewProps> = ({
         )}
       </div>
 
-      {/* Layer 7: One-row Glass Capsule Player */}
+      {/* Layer 7: One-row Glass Capsule Player (stays sharp above search veil) */}
       <div
-        className={`pointer-events-none absolute z-40 flex justify-center ${elementTransitionClass}`}
+        className={`pointer-events-none absolute z-[45] flex justify-center ${elementTransitionClass}`}
         style={{
           left: layout.capsule.leftCss,
           top: layout.capsule.topCss,
@@ -1951,35 +2090,19 @@ export const AppView: React.FC<AppViewProps> = ({
               <SearchIcon size={Math.round(14 * playerScale)} />
             </button>
           </div>
-        ) : (() => {
-          const hasExtraControls = isSpotifyConnected || volumeState.available;
-          const extraControlsOpen =
-            hasExtraControls && (capsuleHovered || capsuleFocused || devicePickerOpen);
-          const gapPx = Math.round(10 * playerScale);
-          const padX = Math.round(10 * playerScale);
-          const measuredReady = capsuleWidths.left > 0 && capsuleWidths.right > 0;
-          const extraAdd = extraControlsOpen && capsuleWidths.extra > 0 ? gapPx + capsuleWidths.extra : 0;
-          const rawTargetW =
-            capsuleWidths.left +
-            gapPx +
-            capsuleWidths.track +
-            extraAdd +
-            gapPx +
-            capsuleWidths.right +
-            padX * 2 +
-            2;
-          const maxCapW = Math.min(980, Math.round(viewportWidth * 0.92));
-          const targetCapsuleW = measuredReady
-            ? Math.min(maxCapW, Math.max(540, Math.ceil(rawTargetW)))
-            : null;
-          return (
+        ) : (
             <div
               ref={capsuleOuterRef}
               onMouseEnter={() => setCapsuleHovered(true)}
               onMouseLeave={() => setCapsuleHovered(false)}
-              onFocus={() => setCapsuleFocused(true)}
+              onFocus={(e) => {
+                if (e.target !== searchInputRef.current) {
+                  setCapsuleFocused(true);
+                }
+              }}
               onBlur={(e) => {
-                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                const nextTarget = e.relatedTarget as Node | null;
+                if (!e.currentTarget.contains(nextTarget) || nextTarget === searchInputRef.current) {
                   setCapsuleFocused(false);
                 }
               }}
@@ -1987,10 +2110,13 @@ export const AppView: React.FC<AppViewProps> = ({
               style={{
                 borderRadius: pxScale(30),
                 height: `${layout.capsule.heightPx}px`,
-                paddingInline: `${padX}px`,
-                gap: `${gapPx}px`,
-                width: targetCapsuleW !== null ? `${targetCapsuleW}px` : 'max-content',
-                minWidth: '540px',
+                paddingInline: `${capsulePlan.padX}px`,
+                gap: `${capsulePlan.gapPx}px`,
+                width:
+                  capsulePlan.targetCapsuleW !== null
+                    ? `${capsulePlan.targetCapsuleW}px`
+                    : 'max-content',
+                minWidth: `${capsulePlan.minCapW}px`,
                 maxWidth: 'min(980px, 92%)',
                 transition: 'width 300ms ease-out',
               }}
@@ -1999,7 +2125,7 @@ export const AppView: React.FC<AppViewProps> = ({
               <div
                 ref={capsuleLeftRef}
                 className="relative z-10 flex shrink-0 items-center"
-                style={{ gap: `${gapPx}px` }}
+                style={{ gap: `${capsulePlan.gapPx}px` }}
               >
                 {renderSourcePicker()}
 
@@ -2049,47 +2175,37 @@ export const AppView: React.FC<AppViewProps> = ({
                 </div>
               </div>
 
-              {/* Hidden unconstrained mirror to measure the track block's true natural width */}
+              {/* Hidden unconstrained mirror to measure the longer of title and artist */}
               <div
                 ref={capsuleTrackMeasureRef}
                 aria-hidden="true"
-                className="pointer-events-none invisible fixed left-0 top-0 -z-10 flex w-max items-center"
-                style={{ gap: `${gapPx}px` }}
+                className="pointer-events-none invisible fixed left-0 top-0 -z-10 flex w-max flex-col justify-center"
               >
                 <div
-                  className="shrink-0"
-                  style={{ width: pxScale(38), height: pxScale(38) }}
-                />
-                <div
-                  className="flex flex-col justify-center overflow-hidden"
-                  style={{ maxWidth: pxScale(380) }}
+                  className="whitespace-nowrap font-semibold leading-tight"
+                  style={{ fontSize: `${(13.5 * playerScale).toFixed(1)}px` }}
                 >
-                  <div
-                    className="whitespace-nowrap font-semibold leading-tight"
-                    style={{ fontSize: `${(13.5 * playerScale).toFixed(1)}px` }}
-                  >
-                    {track.title}
-                  </div>
-                  <div
-                    className="mt-0.5 whitespace-nowrap leading-tight"
-                    style={{ fontSize: `${(11.5 * playerScale).toFixed(1)}px` }}
-                  >
-                    {track.artist || sourceLabel}
-                  </div>
+                  {track.title}
+                </div>
+                <div
+                  className="mt-0.5 whitespace-nowrap leading-tight"
+                  style={{ fontSize: `${(11.5 * playerScale).toFixed(1)}px` }}
+                >
+                  {track.artist || sourceLabel}
                 </div>
               </div>
 
-              {/* 3. Cover + title / artist (fitted to longer of title/artist, max 380px * scale) + 4. Expandable extra controls */}
-              <div className="flex min-w-0 items-center">
+              {/* 3. Cover + title / artist (flex: 0 0 auto, fitted to longer of title/artist, max 380px * scale) + 4. Expandable extra controls */}
+              <div className="flex shrink-0 items-center">
                 <div
-                  className="flex min-w-0 items-center"
-                  style={{ gap: `${gapPx}px` }}
+                  className="flex shrink-0 items-center"
+                  style={{ gap: `${capsulePlan.gapPx}px` }}
                 >
                   <div
                     className="shrink-0 overflow-hidden border border-white/10 bg-white/[0.06]"
                     style={{
-                      width: pxScale(38),
-                      height: pxScale(38),
+                      width: `${capsulePlan.coverW}px`,
+                      height: `${capsulePlan.coverW}px`,
                       borderRadius: pxScale(9),
                     }}
                   >
@@ -2109,8 +2225,19 @@ export const AppView: React.FC<AppViewProps> = ({
                   </div>
 
                   <div
-                    className="flex min-w-0 flex-col justify-center overflow-hidden"
-                    style={{ maxWidth: pxScale(380) }}
+                    className="flex flex-col justify-center overflow-hidden"
+                    style={{
+                      flex: '0 0 auto',
+                      width: capsulePlan.measuredReady ? `${capsulePlan.titleTextW}px` : 'auto',
+                      maxWidth: pxScale(380),
+                      minWidth: capsulePlan.measuredReady
+                        ? `${Math.min(
+                            capsulePlan.desiredTitleTextW,
+                            Math.round(140 * playerScale)
+                          )}px`
+                        : undefined,
+                      transition: 'width 300ms ease-out',
+                    }}
                   >
                     <div
                       className="truncate font-semibold leading-tight text-white"
@@ -2152,7 +2279,7 @@ export const AppView: React.FC<AppViewProps> = ({
                         ? 'grid-cols-[1fr] opacity-100'
                         : 'pointer-events-none grid-cols-[0fr] pl-0 opacity-0'
                     }`}
-                    style={extraControlsOpen ? { paddingLeft: `${gapPx}px` } : undefined}
+                    style={extraControlsOpen ? { paddingLeft: `${capsulePlan.gapPx}px` } : undefined}
                   >
                     <div
                       ref={capsuleExtraInnerRef}
@@ -2220,7 +2347,7 @@ export const AppView: React.FC<AppViewProps> = ({
                         onChangeVolume={setVolume}
                         onToggleMuted={setVolumeMuted}
                         iconSize={Math.round(14 * playerScale)}
-                        sliderWidthPx={Math.round(80 * playerScale)}
+                        sliderWidthPx={capsulePlan.volWRendered}
                         trackHeightClass="h-[3px]"
                         thumbSizeClass="h-2 w-2"
                         sliderContainerHeightClass="h-4"
@@ -2242,13 +2369,14 @@ export const AppView: React.FC<AppViewProps> = ({
                 )}
               </div>
 
-              {/* 5 & 6. Always-visible view toggle + Search field */}
+              {/* 5 & 6. Always-visible view toggle + Search field (shrinks first down to 34px*scale round button) */}
               <div
                 ref={capsuleRightRef}
                 className="flex shrink-0 items-center"
-                style={{ gap: `${gapPx}px` }}
+                style={{ gap: `${capsulePlan.gapPx}px` }}
               >
                 <button
+                  ref={capsuleViewBtnRef}
                   type="button"
                   onClick={toggleAppView}
                   aria-label={
@@ -2272,77 +2400,89 @@ export const AppView: React.FC<AppViewProps> = ({
                   <SpeechBubbleIcon size={Math.round(15 * playerScale)} />
                 </button>
 
-                <div
-                  className="relative hidden shrink-0 items-center min-[1100px]:flex"
-                  style={{ width: pxScale(176) }}
-                >
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute flex items-center text-white/45"
-                    style={{ left: pxScale(10) }}
+                {!capsulePlan.showCompactSearchBtn ? (
+                  <div
+                    className="relative flex shrink-0 items-center"
+                    style={{ width: `${capsulePlan.searchW}px`, transition: 'width 300ms ease-out' }}
                   >
-                    <SearchIcon size={Math.round(12.5 * playerScale)} />
-                  </span>
-                  <input
-                    ref={searchInputRef}
-                    type="text"
-                    value={searchQuery}
-                    onFocus={() => setSearchOpen(true)}
-                    onChange={(e) => {
-                      setSearchQuery(e.target.value);
-                      if (!searchOpen) setSearchOpen(true);
-                    }}
-                    placeholder="Rechercher"
-                    aria-label="Rechercher sur Spotify"
-                    style={{
-                      height: pxScale(34),
-                      paddingLeft: pxScale(28),
-                      paddingRight: pxScale(44),
-                      fontSize: `${(12 * playerScale).toFixed(1)}px`,
-                    }}
-                    className="w-full min-w-0 rounded-full border border-white/10 bg-white/[0.06] text-white placeholder:text-white/40 transition-colors focus:border-white/25 focus:bg-white/[0.1] focus:outline-none"
-                  />
-                  {searchQuery ? (
-                    <button
-                      type="button"
-                      aria-label="Effacer la recherche"
-                      onClick={() => {
-                        setSearchQuery('');
-                        clearSearch();
-                        searchInputRef.current?.focus();
-                      }}
-                      style={{
-                        right: pxScale(6),
-                        width: pxScale(20),
-                        height: pxScale(20),
-                      }}
-                      className="absolute flex cursor-pointer items-center justify-center rounded-full text-white/50 hover:bg-white/10 hover:text-white"
-                    >
-                      <CloseIcon size={Math.round(10 * playerScale)} />
-                    </button>
-                  ) : (
                     <span
-                      style={{
-                        right: pxScale(10),
-                        fontSize: `${(9.5 * playerScale).toFixed(1)}px`,
-                      }}
-                      className="pointer-events-none absolute tracking-wide text-white/30"
+                      aria-hidden="true"
+                      className="pointer-events-none absolute flex items-center text-white/45"
+                      style={{ left: pxScale(10) }}
                     >
-                      Ctrl+K
+                      <SearchIcon size={Math.round(12.5 * playerScale)} />
                     </span>
-                  )}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setSearchOpen((prev) => !prev)}
-                  aria-label="Rechercher sur Spotify"
-                  title="Rechercher (Ctrl+K)"
-                  style={{ width: pxScale(34), height: pxScale(34) }}
-                  className="flex shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/10 bg-white/[0.06] text-white/75 transition-colors hover:bg-white/12 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 min-[1100px]:hidden"
-                >
-                  <SearchIcon size={Math.round(14 * playerScale)} />
-                </button>
+                    <input
+                      ref={searchInputRef}
+                      type="text"
+                      value={searchQuery}
+                      onFocus={() => {
+                        setSearchInputFocused(true);
+                        setSearchOpen(true);
+                      }}
+                      onBlur={() => setSearchInputFocused(false)}
+                      onChange={(e) => {
+                        setSearchQuery(e.target.value);
+                        if (!searchOpen) setSearchOpen(true);
+                      }}
+                      placeholder="Rechercher"
+                      aria-label="Rechercher sur Spotify"
+                      style={{
+                        height: pxScale(34),
+                        paddingLeft: pxScale(28),
+                        paddingRight: searchQuery
+                          ? pxScale(26)
+                          : capsulePlan.showSearchHint
+                          ? pxScale(44)
+                          : pxScale(10),
+                        fontSize: `${(12 * playerScale).toFixed(1)}px`,
+                      }}
+                      className="w-full min-w-0 rounded-full border border-white/10 bg-white/[0.06] text-white placeholder:text-white/40 transition-colors focus:border-white/25 focus:bg-white/[0.1] focus:outline-none"
+                    />
+                    {searchQuery ? (
+                      <button
+                        type="button"
+                        aria-label="Effacer la recherche"
+                        onClick={() => {
+                          setSearchQuery('');
+                          clearSearch();
+                          searchInputRef.current?.focus();
+                        }}
+                        style={{
+                          right: pxScale(6),
+                          width: pxScale(20),
+                          height: pxScale(20),
+                        }}
+                        className="absolute flex cursor-pointer items-center justify-center rounded-full text-white/50 hover:bg-white/10 hover:text-white"
+                      >
+                        <CloseIcon size={Math.round(10 * playerScale)} />
+                      </button>
+                    ) : (
+                      capsulePlan.showSearchHint && (
+                        <span
+                          style={{
+                            right: pxScale(10),
+                            fontSize: `${(9.5 * playerScale).toFixed(1)}px`,
+                          }}
+                          className="pointer-events-none absolute tracking-wide text-white/30"
+                        >
+                          Ctrl+K
+                        </span>
+                      )
+                    )}
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setSearchOpen((prev) => !prev)}
+                    aria-label="Rechercher sur Spotify"
+                    title="Rechercher (Ctrl+K)"
+                    style={{ width: pxScale(34), height: pxScale(34) }}
+                    className="flex shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/10 bg-white/[0.06] text-white/75 transition-colors hover:bg-white/12 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+                  >
+                    <SearchIcon size={Math.round(14 * playerScale)} />
+                  </button>
+                )}
               </div>
 
               {/* Progress line along bottom inner edge (inset 22px, 6px above edge, 2px -> 4px on hover) */}
@@ -2408,8 +2548,7 @@ export const AppView: React.FC<AppViewProps> = ({
                 />
               </div>
             </div>
-          );
-        })()}
+        )}
       </div>
 
       {/* Customise mode overlay: centre snap guides, dashed drag boxes (blocking inner clicks), top-centre toolbar */}

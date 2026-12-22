@@ -23,6 +23,7 @@ import {
   CopyIcon,
   MonitorIcon,
   MusicNoteIcon,
+  RefreshIcon,
   SettingsIcon,
   SparklesIcon,
 } from '../components/icons';
@@ -467,6 +468,15 @@ export const Settings: React.FC<{
   const [spotifyWaiting, setSpotifyWaiting] = useState<boolean>(false);
   const [spotifyLoginAttempted, setSpotifyLoginAttempted] = useState<boolean>(false);
   const [copied, setCopied] = useState<boolean>(false);
+  const [relaunching, setRelaunching] = useState<boolean>(false);
+  const canRelaunch =
+    typeof window !== 'undefined' && typeof window.lazyIce?.relaunch === 'function';
+  const handleRelaunch = useCallback(() => {
+    const fn = window.lazyIce?.relaunch;
+    if (!fn || relaunching) return;
+    setRelaunching(true);
+    window.setTimeout(() => fn(), 0);
+  }, [relaunching]);
   const [displays, setDisplays] = useState<DisplayInfo[]>([]);
   const [youtubeKeyInput, setYoutubeKeyInput] = useState<string>('');
   const [showYoutubeHelp, setShowYoutubeHelp] = useState<boolean>(false);
@@ -1106,6 +1116,32 @@ export const Settings: React.FC<{
                             La couleur des lettres « LAZY » et de l&apos;étoile. L&apos;icône du
                             programme garde le bleu d&apos;origine.
                           </p>
+
+                          {canRelaunch && (
+                            <button
+                              type="button"
+                              onClick={handleRelaunch}
+                              disabled={relaunching}
+                              title="Ferme et rouvre Lazy Ice"
+                              aria-label="Relancer Lazy Ice"
+                              className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-white/12 bg-white/[0.06] px-3.5 py-1.5 text-[12.5px] font-medium text-white/85 backdrop-blur-md transition-colors hover:border-white/20 hover:bg-white/[0.12] hover:text-white disabled:cursor-wait disabled:opacity-75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+                            >
+                              {relaunching ? (
+                                <>
+                                  <span
+                                    aria-hidden="true"
+                                    className="h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-white/25 border-t-white"
+                                  />
+                                  <span>Relance…</span>
+                                </>
+                              ) : (
+                                <>
+                                  <RefreshIcon size={13} className="shrink-0 text-white/75" />
+                                  <span>Relancer Lazy Ice</span>
+                                </>
+                              )}
+                            </button>
+                          )}
                         </div>
                       );
                     })()}
@@ -3560,6 +3596,28 @@ export const Settings: React.FC<{
           {/* Footer */}
           <div className="mt-2.5 flex items-center justify-between border-t border-white/[0.06] pt-2.5">
             <span className="text-[11px] text-white/35">Lazy Ice v0.1</span>
+            {canRelaunch && (
+              <button
+                type="button"
+                onClick={handleRelaunch}
+                disabled={relaunching}
+                title="Ferme et rouvre Lazy Ice"
+                aria-label="Relancer Lazy Ice"
+                className="inline-flex cursor-pointer items-center gap-1.5 text-[12px] text-white/60 transition-colors hover:text-white disabled:cursor-wait disabled:opacity-75 focus-visible:outline-none focus-visible:underline"
+              >
+                {relaunching ? (
+                  <>
+                    <span
+                      aria-hidden="true"
+                      className="h-3 w-3 shrink-0 animate-spin rounded-full border-[1.5px] border-white/25 border-t-white"
+                    />
+                    <span>Relance…</span>
+                  </>
+                ) : (
+                  <span>Relancer</span>
+                )}
+              </button>
+            )}
           </div>
         </div>
       </GlassCard>

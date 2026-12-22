@@ -19,6 +19,7 @@ type SearchOverlayProps = {
   onOpenArtist: (artistId: string) => void;
   onOpenSettings: () => void;
   className?: string;
+  style?: React.CSSProperties;
 };
 
 function extractArtistId(artist: SpotifyArtist): string | null {
@@ -47,6 +48,7 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
   onOpenArtist,
   onOpenSettings,
   className = 'inset-x-0 top-[52px] bottom-0 items-start p-5',
+  style,
 }) => {
   const { spotifyAuth, searchResults, searchLoading, playUri, addToQueue } = useEngine();
 
@@ -336,6 +338,7 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
   return (
     <div
       className={`absolute z-40 flex justify-center bg-black/45 backdrop-blur-md animate-[fadeSlideIn_200ms_ease-out] ${className}`}
+      style={style}
       onClick={onClose}
     >
       <div

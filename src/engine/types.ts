@@ -293,6 +293,7 @@ export type LazyIceBridge = {
   setCleanDesktop?: (on: boolean) => Promise<boolean>;
   isCleanDesktop?: () => boolean;
   onCleanDesktopChange?: (cb: (on: boolean) => void) => () => void;
+  relaunch?: () => void;
 };
 
 declare global {
