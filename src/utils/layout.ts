@@ -1,6 +1,7 @@
 import type {
   AppCarouselPosition,
   AppLayoutOverrides,
+  AppPanelSize,
   AppPlayerSize,
   AppView,
   ClockPosition,
@@ -48,6 +49,18 @@ export const PLAYER_SCALE_MAP: Record<AppPlayerSize, number> = {
   small: 0.85,
   medium: 1,
   large: 1.18,
+};
+
+export const PANEL_WIDTH_MAP: Record<AppPanelSize, number> = {
+  small: 240,
+  medium: 300,
+  large: 360,
+};
+
+export const PANEL_COLLAPSED_HEIGHT_MAP: Record<AppPanelSize, number> = {
+  small: 56,
+  medium: 62,
+  large: 70,
 };
 
 export const CLOCK_LYRICS_GAP_PX = 24;
@@ -153,6 +166,8 @@ export interface LayoutResolverInput {
   carouselSizePct?: number;
   carouselLyricsEnabled?: boolean;
   listOpen?: boolean;
+  panelSize?: AppPanelSize;
+  panelCollapsed?: boolean;
   playerSize?: AppPlayerSize;
   capsuleMeasuredWidthPx?: number | null;
   capsuleMeasuredHeightPx?: number | null;
@@ -404,8 +419,13 @@ export function resolveLayout(input: LayoutResolverInput): ResolvedLayout {
   };
 
   // 3. Floating « Continuer l'écoute » list (§5.9 item 6 & user positions)
+  const panelSize: AppPanelSize = input.panelSize ?? 'medium';
+  const panelCollapsed = Boolean(input.panelCollapsed);
+  const targetPanelWidth = PANEL_WIDTH_MAP[panelSize];
+  const collapsedPanelHeight = PANEL_COLLAPSED_HEIGHT_MAP[panelSize];
+
   const autoListBottomOffsetPx = CAPSULE_BOTTOM_PX + baseCapsuleHeightPx + 24;
-  const autoListWidth = Math.min(300, Math.max(0, Math.round(w * 0.5 - 160)));
+  const autoListWidth = Math.min(targetPanelWidth, Math.max(0, Math.round(w * 0.5 - 160)));
   const autoListLeft = 28;
   const clockOverlapsLeftList =
     input.clockEnabled &&
@@ -418,19 +438,27 @@ export function resolveLayout(input: LayoutResolverInput): ResolvedLayout {
       : clockHasUserPos && clockOverlapsLeftList && clock.top < 140
         ? Math.round(clockBottom + FLOATING_LIST_CLOCK_GAP_PX)
         : 64;
-  const autoListBottom = Math.max(autoListTop, h - autoListBottomOffsetPx);
-  const autoListHeight = autoListBottom - autoListTop;
+  const maxAutoListBottom = Math.max(autoListTop, h - autoListBottomOffsetPx);
+  const autoListHeight = panelCollapsed
+    ? collapsedPanelHeight
+    : maxAutoListBottom - autoListTop;
+  const autoListBottom = panelCollapsed ? autoListTop + collapsedPanelHeight : maxAutoListBottom;
 
   let listLeft = autoListLeft;
   let listTop = autoListTop;
   let listHeight = autoListHeight;
   let listBottom = autoListBottom;
-  let listBottomOffsetPx = autoListBottomOffsetPx;
-  let listAnchorY: 'top' | 'center' = isClockLeft && input.clockEnabled ? 'top' : 'center';
+  let listBottomOffsetPx = panelCollapsed
+    ? Math.max(VIEWPORT_MARGIN_PX, Math.round(h - autoListBottom))
+    : autoListBottomOffsetPx;
+  let listAnchorY: 'top' | 'center' =
+    panelCollapsed || (isClockLeft && input.clockEnabled) ? 'top' : 'center';
   let listHasUserPos = false;
 
   if (uList && Number.isFinite(uList.x) && Number.isFinite(uList.y)) {
-    const safeListH = Math.min(Math.max(120, autoListHeight), Math.max(120, h - VIEWPORT_MARGIN_PX * 2));
+    const safeListH = panelCollapsed
+      ? Math.min(collapsedPanelHeight, Math.max(40, h - VIEWPORT_MARGIN_PX * 2))
+      : Math.min(Math.max(120, autoListHeight), Math.max(120, h - VIEWPORT_MARGIN_PX * 2));
     const clamped = clampCenterToViewport(
       w * (uList.x / 100),
       h * (uList.y / 100),
@@ -444,7 +472,7 @@ export function resolveLayout(input: LayoutResolverInput): ResolvedLayout {
     listHeight = safeListH;
     listBottom = listTop + safeListH;
     listBottomOffsetPx = Math.max(VIEWPORT_MARGIN_PX, Math.round(h - listBottom));
-    listAnchorY = 'center';
+    listAnchorY = panelCollapsed ? 'top' : 'center';
     listHasUserPos = true;
   }
 

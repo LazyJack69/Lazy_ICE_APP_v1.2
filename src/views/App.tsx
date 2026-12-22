@@ -201,6 +201,15 @@ export const AppView: React.FC<AppViewProps> = ({
     },
     [updateSettings]
   );
+  const toggleLeftPanelCollapsed = useCallback(() => {
+    updateSettings((prev) => ({
+      ...prev,
+      app: {
+        ...prev.app,
+        panelCollapsed: !prev.app.panelCollapsed,
+      },
+    }));
+  }, [updateSettings]);
   const toggleFocus = useCallback(() => {
     updateSettings((prev) => ({
       ...prev,
@@ -252,25 +261,20 @@ export const AppView: React.FC<AppViewProps> = ({
   const compactSearchInputRef = useRef<HTMLInputElement | null>(null);
   const sourcePickerRef = useRef<HTMLDivElement | null>(null);
 
-  // Capsule content-fitted width measurement refs (for crisp 300ms CSS width transitions)
+  // Capsule native flexbox sizing + ResizeObserver overflow safety check
   const appRootRef = useRef<HTMLDivElement | null>(null);
   const capsuleOuterRef = useRef<HTMLDivElement | null>(null);
-  const capsuleLeftRef = useRef<HTMLDivElement | null>(null);
+  const capsuleInnerRowRef = useRef<HTMLDivElement | null>(null);
   const capsuleTrackMeasureRef = useRef<HTMLDivElement | null>(null);
-  const capsuleExtraInnerRef = useRef<HTMLDivElement | null>(null);
-  const capsuleViewBtnRef = useRef<HTMLButtonElement | null>(null);
-  const capsuleRightRef = useRef<HTMLDivElement | null>(null);
-  const lastVolSliderWRef = useRef<number>(80);
+  const capsuleSearchWrapperRef = useRef<HTMLDivElement | null>(null);
   const [capsuleMeasuredSize, setCapsuleMeasuredSize] = useState<{
     width: number;
     height: number;
   } | null>(null);
-  const [capsuleWidths, setCapsuleWidths] = useState<{
-    left: number;
-    titleText: number;
-    extraFixed: number;
-    viewBtn: number;
-  }>({ left: 0, titleText: 0, extraFixed: 0, viewBtn: 0 });
+  const [naturalTitleW, setNaturalTitleW] = useState<number>(0);
+  const [forceCompactSearch, setForceCompactSearch] = useState<boolean>(false);
+  const [allowTitleBelowMin, setAllowTitleBelowMin] = useState<boolean>(false);
+  const [showSearchHint, setShowSearchHint] = useState<boolean>(true);
 
   // Customise mode state (§5.9 item 13)
   const [customiseMode, setCustomiseMode] = useState<boolean>(false);
@@ -407,6 +411,8 @@ export const AppView: React.FC<AppViewProps> = ({
         carouselSizePct: appSettings.carousel.size,
         carouselLyricsEnabled: appSettings.carousel.lyrics,
         listOpen: leftPanelOpen,
+        panelSize: appSettings.panelSize,
+        panelCollapsed: appSettings.panelCollapsed,
         playerSize: appSettings.player.size,
         capsuleMeasuredWidthPx: capsuleMeasuredSize?.width ?? null,
         capsuleMeasuredHeightPx: capsuleMeasuredSize?.height ?? null,
@@ -433,6 +439,8 @@ export const AppView: React.FC<AppViewProps> = ({
       appSettings.carousel.size,
       appSettings.carousel.lyrics,
       leftPanelOpen,
+      appSettings.panelSize,
+      appSettings.panelCollapsed,
       appSettings.player.size,
       capsuleMeasuredSize?.width,
       capsuleMeasuredSize?.height,
@@ -735,7 +743,7 @@ export const AppView: React.FC<AppViewProps> = ({
     };
   }, [appSettings.autoHide, anyOverlayOpen, isFocusMode, wakeControls]);
 
-  // Measure capsule groups so width fits content and animates smoothly (300ms) on track change & hover
+  // Capsule player sizing via flexbox only + ResizeObserver safety check
   const playerScale = layout.capsule.scale;
   const pxScale = useCallback((n: number) => `${Math.round(n * playerScale)}px`, [playerScale]);
   const aboveCapsuleBottomPx = Math.max(
@@ -749,168 +757,109 @@ export const AppView: React.FC<AppViewProps> = ({
   const extraControlsOpen =
     hasExtraControls && (capsuleHovered || capsuleFocused || devicePickerOpen);
 
-  const capsulePlan = useMemo(() => {
-    const gapPx = Math.round(10 * playerScale);
-    const padX = Math.round(10 * playerScale);
-    const coverW = Math.round(38 * playerScale);
-    const borderPx = 2;
-    const isWideSearchViewport = viewportWidth >= 1100;
-    const minSearchBtnW = Math.round(34 * playerScale);
-    const fullSearchW = isWideSearchViewport ? Math.round(176 * playerScale) : minSearchBtnW;
-    const collapseSearchFloorW = Math.round(92 * playerScale);
-    const fullVolW = Math.round(80 * playerScale);
-    const minVolW = Math.round(48 * playerScale);
-    const maxTitleTextW = Math.round(380 * playerScale);
-    const minTitleTextW = Math.round(140 * playerScale);
-    const maxCapW = Math.min(980, Math.round(viewportWidth * 0.92));
-    const minCapW = Math.min(540, maxCapW);
+  const capsuleGapPx = Math.round(10 * playerScale);
+  const capsulePadX = Math.round(10 * playerScale);
+  const capsuleCoverW = Math.round(38 * playerScale);
+  const capsuleMaxW = Math.min(980, Math.round(viewportWidth * 0.92));
+  const capsuleMinW = Math.min(540, capsuleMaxW);
+  const searchBasisPx = Math.round(176 * playerScale);
+  const searchMinPx = Math.round(34 * playerScale);
+  const volIconSizePx = Math.round(14 * playerScale);
+  const volTrackMaxPx = Math.round(80 * playerScale);
+  const volTrackMinPx = Math.round(48 * playerScale);
+  // Volume wrapper: 2px left pad + icon + 6px gap + track
+  const volFixedChromePx = 2 + volIconSizePx + 6;
+  const volBasisPx = volFixedChromePx + volTrackMaxPx;
+  const volMinPx = volFixedChromePx + volTrackMinPx;
+  const maxTitleTextW = Math.round(380 * playerScale);
+  const minTitleTextW = Math.round(140 * playerScale);
+  const titleMinW = allowTitleBelowMin ? 0 : Math.min(naturalTitleW, minTitleTextW);
+  const isWideSearchViewport = viewportWidth >= 1100;
+  const showCompactSearchBtn = !isWideSearchViewport || forceCompactSearch;
 
-    const measuredReady =
-      capsuleWidths.left > 0 && capsuleWidths.viewBtn > 0 && capsuleWidths.titleText > 0;
-    const desiredTitleTextW = Math.min(maxTitleTextW, capsuleWidths.titleText);
+  // Reset safety fallbacks whenever layout constraints change so wider states recover cleanly
+  useLayoutEffect(() => {
+    setForceCompactSearch(false);
+    setAllowTitleBelowMin(false);
+  }, [
+    viewportWidth,
+    extraControlsOpen,
+    playerScale,
+    track?.title,
+    track?.artist,
+    trackChangeSeq,
+    isSpotifyConnected,
+    volumeState.available,
+    searchInputFocused,
+  ]);
 
-    const fixedBaseW =
-      capsuleWidths.left +
-      gapPx +
-      coverW +
-      gapPx +
-      (extraControlsOpen ? gapPx + capsuleWidths.extraFixed : 0) +
-      gapPx +
-      capsuleWidths.viewBtn +
-      gapPx +
-      padX * 2 +
-      borderPx;
-
-    let searchW = fullSearchW;
-    let volW = extraControlsOpen ? fullVolW : 0;
-    let titleTextW = desiredTitleTextW;
-    let overflow = measuredReady
-      ? Math.max(0, fixedBaseW + titleTextW + volW + searchW - maxCapW)
-      : 0;
-
-    // 1. Shrink search field first (down to 34px*scale round button; keep >= 92px*scale while actively typing)
-    if (overflow > 0 && isWideSearchViewport) {
-      const searchFloor = searchInputFocused ? collapseSearchFloorW : minSearchBtnW;
-      const take = Math.min(overflow, Math.max(0, searchW - searchFloor));
-      searchW -= take;
-      overflow -= take;
-    }
-
-    // 2. Shrink volume slider next (80 -> 48 * scale)
-    if (overflow > 0 && extraControlsOpen) {
-      const take = Math.min(overflow, Math.max(0, volW - minVolW));
-      volW -= take;
-      overflow -= take;
-    }
-
-    // 3. Shrink title block last (never below 140 * scale, or its natural width if shorter)
-    if (overflow > 0) {
-      const floorTitle = Math.min(desiredTitleTextW, minTitleTextW);
-      const take = Math.min(overflow, Math.max(0, titleTextW - floorTitle));
-      titleTextW -= take;
-      overflow -= take;
-    }
-
-    // Collapse narrow input cleanly into the 34px*scale round button and reclaim freed space
-    const showCompactSearchBtn =
-      !isWideSearchViewport || (!searchInputFocused && searchW < collapseSearchFloorW);
-    const effectiveSearchW = showCompactSearchBtn ? minSearchBtnW : searchW;
-
-    if (showCompactSearchBtn && isWideSearchViewport) {
-      const freed = searchW - minSearchBtnW;
-      if (freed > 0) {
-        const giveTitle = Math.min(freed, Math.max(0, desiredTitleTextW - titleTextW));
-        titleTextW += giveTitle;
-        const rem = freed - giveTitle;
-        if (rem > 0 && extraControlsOpen) {
-          volW = Math.min(fullVolW, volW + rem);
-        }
+  const checkCapsuleLayout = useCallback(() => {
+    const outerEl = capsuleOuterRef.current;
+    if (outerEl) {
+      const outerW = outerEl.offsetWidth;
+      const outerH = outerEl.offsetHeight;
+      if (outerW > 0 && outerH > 0) {
+        setCapsuleMeasuredSize((prev) =>
+          prev && prev.width === outerW && prev.height === outerH
+            ? prev
+            : { width: outerW, height: outerH }
+        );
       }
     }
 
-    const volWRendered = extraControlsOpen ? volW : fullVolW;
-    const rawTargetW = fixedBaseW + titleTextW + volW + effectiveSearchW;
-    const targetCapsuleW = measuredReady
-      ? Math.min(maxCapW, Math.max(minCapW, Math.ceil(rawTargetW)))
-      : null;
+    const titleMeasureEl = capsuleTrackMeasureRef.current;
+    if (titleMeasureEl) {
+      const measured = Math.ceil(titleMeasureEl.getBoundingClientRect().width) + 2;
+      setNaturalTitleW((prev) => (prev === measured ? prev : measured));
+    }
 
-    return {
-      gapPx,
-      padX,
-      coverW,
-      minCapW,
-      maxCapW,
-      measuredReady,
-      desiredTitleTextW,
-      titleTextW,
-      searchW: effectiveSearchW,
-      showCompactSearchBtn,
-      showSearchHint: effectiveSearchW >= Math.round(138 * playerScale),
-      volWRendered,
-      targetCapsuleW,
-    };
-  }, [capsuleWidths, extraControlsOpen, playerScale, searchInputFocused, viewportWidth]);
+    const searchWrap = capsuleSearchWrapperRef.current;
+    if (searchWrap) {
+      const sw = searchWrap.getBoundingClientRect().width;
+      const hintFits = sw >= Math.round(138 * playerScale);
+      setShowSearchHint((prev) => (prev === hintFits ? prev : hintFits));
+      if (!searchInputFocused && isWideSearchViewport && sw > 0 && sw < Math.round(92 * playerScale)) {
+        setForceCompactSearch((prev) => (prev ? prev : true));
+      }
+    }
+
+    const row = capsuleInnerRowRef.current;
+    if (row && row.scrollWidth > row.clientWidth + 1) {
+      if (isWideSearchViewport && !forceCompactSearch) {
+        setForceCompactSearch(true);
+      } else if (!allowTitleBelowMin) {
+        setAllowTitleBelowMin(true);
+      }
+    }
+  }, [playerScale, searchInputFocused, isWideSearchViewport, forceCompactSearch, allowTitleBelowMin]);
 
   useLayoutEffect(() => {
-    lastVolSliderWRef.current = capsulePlan.volWRendered;
-  }, [capsulePlan.volWRendered]);
-
-  const measureCapsuleGroups = useCallback(() => {
-    const left = Math.ceil(capsuleLeftRef.current?.getBoundingClientRect().width ?? 0);
-    const titleMeasureEl = capsuleTrackMeasureRef.current;
-    const titleText = titleMeasureEl
-      ? Math.ceil(titleMeasureEl.getBoundingClientRect().width) + 2
-      : 0;
-    const extraRaw = Math.ceil(capsuleExtraInnerRef.current?.scrollWidth ?? 0);
-    const extraFixed = extraRaw > 0 ? Math.max(0, extraRaw - lastVolSliderWRef.current) : 0;
-    const viewBtn = Math.ceil(capsuleViewBtnRef.current?.getBoundingClientRect().width ?? 0);
-    const outerW = capsuleOuterRef.current?.offsetWidth ?? 0;
-    const outerH = capsuleOuterRef.current?.offsetHeight ?? 0;
-    if (outerW > 0 && outerH > 0) {
-      setCapsuleMeasuredSize((prev) =>
-        prev && prev.width === outerW && prev.height === outerH
-          ? prev
-          : { width: outerW, height: outerH }
-      );
-    }
-    setCapsuleWidths((prev) =>
-      prev.left === left &&
-      prev.titleText === titleText &&
-      prev.extraFixed === extraFixed &&
-      prev.viewBtn === viewBtn
-        ? prev
-        : { left, titleText, extraFixed, viewBtn }
-    );
-  }, []);
-
-  useEffect(() => {
-    const rafId = window.requestAnimationFrame(measureCapsuleGroups);
-    if (typeof ResizeObserver === 'undefined') {
-      return () => window.cancelAnimationFrame(rafId);
-    }
-    const ro = new ResizeObserver(measureCapsuleGroups);
-    if (capsuleOuterRef.current) ro.observe(capsuleOuterRef.current);
-    if (capsuleLeftRef.current) ro.observe(capsuleLeftRef.current);
-    if (capsuleTrackMeasureRef.current) ro.observe(capsuleTrackMeasureRef.current);
-    if (capsuleExtraInnerRef.current) ro.observe(capsuleExtraInnerRef.current);
-    if (capsuleViewBtnRef.current) ro.observe(capsuleViewBtnRef.current);
-    if (capsuleRightRef.current) ro.observe(capsuleRightRef.current);
-    return () => {
-      window.cancelAnimationFrame(rafId);
-      ro.disconnect();
-    };
+    checkCapsuleLayout();
   }, [
-    measureCapsuleGroups,
+    checkCapsuleLayout,
+    viewportWidth,
+    extraControlsOpen,
     track?.title,
     track?.artist,
     track?.source,
     trackChangeSeq,
-    playerScale,
     isSpotifyConnected,
     volumeState.available,
-    viewportWidth,
     effectiveView,
+    naturalTitleW,
   ]);
+
+  useEffect(() => {
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(checkCapsuleLayout);
+    if (capsuleOuterRef.current) ro.observe(capsuleOuterRef.current);
+    if (capsuleInnerRowRef.current) ro.observe(capsuleInnerRowRef.current);
+    if (capsuleTrackMeasureRef.current) ro.observe(capsuleTrackMeasureRef.current);
+    if (capsuleSearchWrapperRef.current) ro.observe(capsuleSearchWrapperRef.current);
+    return () => {
+      ro.disconnect();
+    };
+  }, [checkCapsuleLayout, showCompactSearchBtn, Boolean(track)]);
 
   // Interactive seek bar state (always enabled even without Spotify)
   const seekBarRef = useRef<HTMLDivElement | null>(null);
@@ -1843,7 +1792,7 @@ export const AppView: React.FC<AppViewProps> = ({
       />
 
       {/* Compact floating search input when the capsule shows only the round search button */}
-      {searchOpen && (!track ? viewportWidth < 1100 : capsulePlan.showCompactSearchBtn) && (
+      {searchOpen && (!track ? viewportWidth < 1100 : showCompactSearchBtn) && (
         <div
           className="absolute inset-x-0 z-50 flex justify-center px-6"
           style={{ bottom: `${aboveCapsuleBottomPx}px` }}
@@ -1880,6 +1829,9 @@ export const AppView: React.FC<AppViewProps> = ({
       {/* Floating Left List: « Continuer l'écoute » (no panel background, rotated toward centre) */}
       <FloatingListenList
         open={leftPanelOpen}
+        collapsed={appSettings.panelCollapsed}
+        onToggleCollapsed={toggleLeftPanelCollapsed}
+        size={appSettings.panelSize}
         panel={appSettings.panel}
         onChangePanel={changeLeftPanel}
         clockPosition={effectiveClockPosition}
@@ -2012,8 +1964,8 @@ export const AppView: React.FC<AppViewProps> = ({
               paddingInline: pxScale(10),
               gap: pxScale(10),
               width: 'max-content',
-              minWidth: '540px',
-              maxWidth: 'min(980px, 92%)',
+              minWidth: `${capsuleMinW}px`,
+              maxWidth: `${capsuleMaxW}px`,
             }}
           >
             {renderSourcePicker()}
@@ -2106,75 +2058,16 @@ export const AppView: React.FC<AppViewProps> = ({
                   setCapsuleFocused(false);
                 }
               }}
-              className="lazyice-glass pointer-events-auto relative flex items-center justify-between overflow-visible pb-[3px]"
+              className="lazyice-glass pointer-events-auto relative flex items-center overflow-visible pb-[3px]"
               style={{
                 borderRadius: pxScale(30),
                 height: `${layout.capsule.heightPx}px`,
-                paddingInline: `${capsulePlan.padX}px`,
-                gap: `${capsulePlan.gapPx}px`,
-                width:
-                  capsulePlan.targetCapsuleW !== null
-                    ? `${capsulePlan.targetCapsuleW}px`
-                    : 'max-content',
-                minWidth: `${capsulePlan.minCapW}px`,
-                maxWidth: 'min(980px, 92%)',
-                transition: 'width 300ms ease-out',
+                paddingInline: `${capsulePadX}px`,
+                width: 'max-content',
+                minWidth: `${capsuleMinW}px`,
+                maxWidth: `${capsuleMaxW}px`,
               }}
             >
-              {/* 1 & 2. Source button + Transport group */}
-              <div
-                ref={capsuleLeftRef}
-                className="relative z-10 flex shrink-0 items-center"
-                style={{ gap: `${capsulePlan.gapPx}px` }}
-              >
-                {renderSourcePicker()}
-
-                <div className="flex shrink-0 items-center gap-0.5">
-                  <button
-                    type="button"
-                    aria-label="Morceau précédent"
-                    onClick={() => sendCommand('previous')}
-                    style={{ width: pxScale(32), height: pxScale(32) }}
-                    className="flex shrink-0 cursor-pointer items-center justify-center rounded-full text-white/80 transition-all hover:bg-white/10 hover:text-white active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
-                  >
-                    <PreviousIcon size={Math.round(16 * playerScale)} />
-                  </button>
-
-                  <button
-                    type="button"
-                    aria-label={playing ? 'Pause' : 'Lecture'}
-                    onClick={() => sendCommand('toggle')}
-                    style={{ width: pxScale(42), height: pxScale(42) }}
-                    className="relative flex shrink-0 cursor-pointer items-center justify-center rounded-full bg-white text-[#0b0c10] shadow-[0_6px_18px_rgba(0,0,0,0.45)] transition-transform hover:scale-105 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
-                  >
-                    <span
-                      className={`absolute transition-all duration-200 ${
-                        playing ? 'scale-100 opacity-100' : 'scale-75 opacity-0'
-                      }`}
-                    >
-                      <PauseIcon size={Math.round(18 * playerScale)} />
-                    </span>
-                    <span
-                      className={`absolute translate-x-[1px] transition-all duration-200 ${
-                        playing ? 'scale-75 opacity-0' : 'scale-100 opacity-100'
-                      }`}
-                    >
-                      <PlayIcon size={Math.round(18 * playerScale)} />
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    aria-label="Morceau suivant"
-                    onClick={() => sendCommand('next')}
-                    style={{ width: pxScale(32), height: pxScale(32) }}
-                    className="flex shrink-0 cursor-pointer items-center justify-center rounded-full text-white/80 transition-all hover:bg-white/10 hover:text-white active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
-                  >
-                    <NextIcon size={Math.round(16 * playerScale)} />
-                  </button>
-                </div>
-              </div>
-
               {/* Hidden unconstrained mirror to measure the longer of title and artist */}
               <div
                 ref={capsuleTrackMeasureRef}
@@ -2195,188 +2088,225 @@ export const AppView: React.FC<AppViewProps> = ({
                 </div>
               </div>
 
-              {/* 3. Cover + title / artist (flex: 0 0 auto, fitted to longer of title/artist, max 380px * scale) + 4. Expandable extra controls */}
-              <div className="flex shrink-0 items-center">
+              {/* Inner flex row: shrink priority search (100) -> volume (10) -> title (1) -> rest (0) */}
+              <div
+                ref={capsuleInnerRowRef}
+                className="flex w-full min-w-0 items-center justify-between"
+                style={{ gap: `${capsuleGapPx}px` }}
+              >
+                {/* 1 & 2. Source button + Transport group (never shrinks) */}
                 <div
-                  className="flex shrink-0 items-center"
-                  style={{ gap: `${capsulePlan.gapPx}px` }}
+                  className="relative z-10 flex shrink-0 items-center"
+                  style={{ gap: `${capsuleGapPx}px` }}
                 >
-                  <div
-                    className="shrink-0 overflow-hidden border border-white/10 bg-white/[0.06]"
-                    style={{
-                      width: `${capsulePlan.coverW}px`,
-                      height: `${capsulePlan.coverW}px`,
-                      borderRadius: pxScale(9),
-                    }}
-                  >
-                    {track.cover && !failedCovers[`bar-${track.cover}`] ? (
-                      <img
-                        src={track.cover}
-                        alt={track.title}
-                        referrerPolicy="no-referrer"
-                        onError={() => markCoverFailed(`bar-${track.cover}`)}
-                        className="h-full w-full object-cover"
-                      />
-                    ) : (
-                      <div className="flex h-full w-full items-center justify-center">
-                        <MusicNoteIcon size={Math.round(16 * playerScale)} className="text-white/45" />
-                      </div>
-                    )}
-                  </div>
+                  {renderSourcePicker()}
 
-                  <div
-                    className="flex flex-col justify-center overflow-hidden"
-                    style={{
-                      flex: '0 0 auto',
-                      width: capsulePlan.measuredReady ? `${capsulePlan.titleTextW}px` : 'auto',
-                      maxWidth: pxScale(380),
-                      minWidth: capsulePlan.measuredReady
-                        ? `${Math.min(
-                            capsulePlan.desiredTitleTextW,
-                            Math.round(140 * playerScale)
-                          )}px`
-                        : undefined,
-                      transition: 'width 300ms ease-out',
-                    }}
-                  >
-                    <div
-                      className="truncate font-semibold leading-tight text-white"
-                      style={{ fontSize: `${(13.5 * playerScale).toFixed(1)}px` }}
-                      title={track.title}
+                  <div className="flex shrink-0 items-center gap-0.5">
+                    <button
+                      type="button"
+                      aria-label="Morceau précédent"
+                      onClick={() => sendCommand('previous')}
+                      style={{ width: pxScale(32), height: pxScale(32) }}
+                      className="flex shrink-0 cursor-pointer items-center justify-center rounded-full text-white/80 transition-all hover:bg-white/10 hover:text-white active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
                     >
-                      {track.title}
-                    </div>
-                    <div
-                      className="mt-0.5 truncate leading-tight text-white/60"
-                      style={{ fontSize: `${(11.5 * playerScale).toFixed(1)}px` }}
+                      <PreviousIcon size={Math.round(16 * playerScale)} />
+                    </button>
+
+                    <button
+                      type="button"
+                      aria-label={playing ? 'Pause' : 'Lecture'}
+                      onClick={() => sendCommand('toggle')}
+                      style={{ width: pxScale(42), height: pxScale(42) }}
+                      className="relative flex shrink-0 cursor-pointer items-center justify-center rounded-full bg-white text-[#0b0c10] shadow-[0_6px_18px_rgba(0,0,0,0.45)] transition-transform hover:scale-105 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
                     >
-                      {track.artist ? (
-                        currentArtistId ? (
-                          <button
-                            type="button"
-                            onClick={() => handleOpenArtist(currentArtistId)}
-                            title={`Ouvrir la page de ${track.artist}`}
-                            className="max-w-full cursor-pointer truncate align-bottom underline-offset-2 decoration-white/50 transition-colors hover:text-white hover:underline focus-visible:outline-none focus-visible:underline"
-                          >
-                            {track.artist}
-                          </button>
-                        ) : (
-                          <span>{track.artist}</span>
-                        )
-                      ) : (
-                        <span>{sourceLabel}</span>
-                      )}
-                    </div>
+                      <span
+                        className={`absolute transition-all duration-200 ${
+                          playing ? 'scale-100 opacity-100' : 'scale-75 opacity-0'
+                        }`}
+                      >
+                        <PauseIcon size={Math.round(18 * playerScale)} />
+                      </span>
+                      <span
+                        className={`absolute translate-x-[1px] transition-all duration-200 ${
+                          playing ? 'scale-75 opacity-0' : 'scale-100 opacity-100'
+                        }`}
+                      >
+                        <PlayIcon size={Math.round(18 * playerScale)} />
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      aria-label="Morceau suivant"
+                      onClick={() => sendCommand('next')}
+                      style={{ width: pxScale(32), height: pxScale(32) }}
+                      className="flex shrink-0 cursor-pointer items-center justify-center rounded-full text-white/80 transition-all hover:bg-white/10 hover:text-white active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+                    >
+                      <NextIcon size={Math.round(16 * playerScale)} />
+                    </button>
                   </div>
                 </div>
 
-                {/* 4. Extra controls group (heart, shuffle, repeat, volume + scaled slider, devices) */}
-                {hasExtraControls && (
+                {/* 3a. Cover thumbnail (never shrinks) */}
+                <div
+                  className="shrink-0 overflow-hidden border border-white/10 bg-white/[0.06]"
+                  style={{
+                    width: `${capsuleCoverW}px`,
+                    height: `${capsuleCoverW}px`,
+                    borderRadius: pxScale(9),
+                  }}
+                >
+                  {track.cover && !failedCovers[`bar-${track.cover}`] ? (
+                    <img
+                      src={track.cover}
+                      alt={track.title}
+                      referrerPolicy="no-referrer"
+                      onError={() => markCoverFailed(`bar-${track.cover}`)}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-full w-full items-center justify-center">
+                      <MusicNoteIcon size={Math.round(16 * playerScale)} className="text-white/45" />
+                    </div>
+                  )}
+                </div>
+
+                {/* 3b. Title / artist block (shrinks last, flex-shrink: 1) */}
+                <div
+                  className="flex flex-col justify-center overflow-hidden"
+                  style={{
+                    flex: '0 1 auto',
+                    flexShrink: 1,
+                    maxWidth: `${maxTitleTextW}px`,
+                    minWidth: `${titleMinW}px`,
+                  }}
+                >
                   <div
-                    aria-hidden={!extraControlsOpen}
-                    className={`grid shrink-0 transition-[grid-template-columns,opacity,padding-left] duration-300 ease-out ${
-                      extraControlsOpen
-                        ? 'grid-cols-[1fr] opacity-100'
-                        : 'pointer-events-none grid-cols-[0fr] pl-0 opacity-0'
-                    }`}
-                    style={extraControlsOpen ? { paddingLeft: `${capsulePlan.gapPx}px` } : undefined}
+                    className="truncate font-semibold leading-tight text-white"
+                    style={{ fontSize: `${(13.5 * playerScale).toFixed(1)}px` }}
+                    title={track.title}
                   >
-                    <div
-                      ref={capsuleExtraInnerRef}
-                      className={`flex min-w-0 items-center ${
-                        devicePickerOpen ? 'overflow-visible' : 'overflow-hidden'
-                      } ${extraControlsOpen ? 'visible' : 'invisible'}`}
-                      style={{ gap: pxScale(6) }}
-                    >
-                      {isSpotifyConnected && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => toggleLike()}
-                            aria-label={playback.liked ? 'Retirer des favoris' : "J'aime"}
-                            title={playback.liked ? 'Retirer des favoris' : "J'aime"}
-                            className="flex shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
-                            style={{
-                              width: pxScale(32),
-                              height: pxScale(32),
-                              color: playback.liked ? dominantColor : 'rgba(255,255,255,0.55)',
-                            }}
-                          >
-                            <HeartIcon size={Math.round(15 * playerScale)} filled={playback.liked} />
-                          </button>
+                    {track.title}
+                  </div>
+                  <div
+                    className="mt-0.5 truncate leading-tight text-white/60"
+                    style={{ fontSize: `${(11.5 * playerScale).toFixed(1)}px` }}
+                  >
+                    {track.artist ? (
+                      currentArtistId ? (
+                        <button
+                          type="button"
+                          onClick={() => handleOpenArtist(currentArtistId)}
+                          title={`Ouvrir la page de ${track.artist}`}
+                          className="max-w-full cursor-pointer truncate align-bottom underline-offset-2 decoration-white/50 transition-colors hover:text-white hover:underline focus-visible:outline-none focus-visible:underline"
+                        >
+                          {track.artist}
+                        </button>
+                      ) : (
+                        <span>{track.artist}</span>
+                      )
+                    ) : (
+                      <span>{sourceLabel}</span>
+                    )}
+                  </div>
+                </div>
 
-                          <button
-                            type="button"
-                            aria-label="Lecture aléatoire"
-                            title="Lecture aléatoire"
-                            aria-pressed={playback.shuffle}
-                            onClick={() => setShuffle(!playback.shuffle)}
-                            className="flex shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
-                            style={{
-                              width: pxScale(32),
-                              height: pxScale(32),
-                              color: playback.shuffle ? dominantColor : 'rgba(255,255,255,0.55)',
-                            }}
-                          >
-                            <ShuffleIcon size={Math.round(15 * playerScale)} />
-                          </button>
+                {/* 4. Extra controls (direct flex items when open so volume shrinks via flex-shrink: 10) */}
+                {extraControlsOpen && (
+                  <>
+                    {isSpotifyConnected && (
+                      <div
+                        className="flex shrink-0 items-center"
+                        style={{ gap: pxScale(6) }}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => toggleLike()}
+                          aria-label={playback.liked ? 'Retirer des favoris' : "J'aime"}
+                          title={playback.liked ? 'Retirer des favoris' : "J'aime"}
+                          className="flex shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+                          style={{
+                            width: pxScale(32),
+                            height: pxScale(32),
+                            color: playback.liked ? dominantColor : 'rgba(255,255,255,0.55)',
+                          }}
+                        >
+                          <HeartIcon size={Math.round(15 * playerScale)} filled={playback.liked} />
+                        </button>
 
-                          <button
-                            type="button"
-                            aria-label="Répéter"
-                            title="Répéter"
-                            onClick={cycleRepeat}
-                            className="flex shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
-                            style={{
-                              width: pxScale(32),
-                              height: pxScale(32),
-                              color:
-                                playback.repeat !== 'off' ? dominantColor : 'rgba(255,255,255,0.55)',
-                            }}
-                          >
-                            <RepeatIcon size={Math.round(15 * playerScale)} mode={playback.repeat} />
-                          </button>
-                        </>
-                      )}
+                        <button
+                          type="button"
+                          aria-label="Lecture aléatoire"
+                          title="Lecture aléatoire"
+                          aria-pressed={playback.shuffle}
+                          onClick={() => setShuffle(!playback.shuffle)}
+                          className="flex shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+                          style={{
+                            width: pxScale(32),
+                            height: pxScale(32),
+                            color: playback.shuffle ? dominantColor : 'rgba(255,255,255,0.55)',
+                          }}
+                        >
+                          <ShuffleIcon size={Math.round(15 * playerScale)} />
+                        </button>
 
-                      <VolumeSlider
-                        value={volumeState.value}
-                        muted={volumeState.muted}
-                        available={volumeState.available}
-                        dominantColor={dominantColor}
-                        onChangeVolume={setVolume}
-                        onToggleMuted={setVolumeMuted}
-                        iconSize={Math.round(14 * playerScale)}
-                        sliderWidthPx={capsulePlan.volWRendered}
-                        trackHeightClass="h-[3px]"
-                        thumbSizeClass="h-2 w-2"
-                        sliderContainerHeightClass="h-4"
-                        gapClass="gap-1.5"
-                        wrapperClassName="pl-0.5"
-                        ariaLabel="Volume"
-                      />
+                        <button
+                          type="button"
+                          aria-label="Répéter"
+                          title="Répéter"
+                          onClick={cycleRepeat}
+                          className="flex shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+                          style={{
+                            width: pxScale(32),
+                            height: pxScale(32),
+                            color:
+                              playback.repeat !== 'off' ? dominantColor : 'rgba(255,255,255,0.55)',
+                          }}
+                        >
+                          <RepeatIcon size={Math.round(15 * playerScale)} mode={playback.repeat} />
+                        </button>
+                      </div>
+                    )}
 
-                      {isSpotifyConnected && (
+                    <VolumeSlider
+                      value={volumeState.value}
+                      muted={volumeState.muted}
+                      available={volumeState.available}
+                      dominantColor={dominantColor}
+                      onChangeVolume={setVolume}
+                      onToggleMuted={setVolumeMuted}
+                      iconSize={volIconSizePx}
+                      sliderWidthPx={volTrackMaxPx}
+                      minSliderWidthPx={volTrackMinPx}
+                      shrinkable
+                      wrapperStyle={{
+                        flex: `0 1 ${volBasisPx}px`,
+                        minWidth: `${volMinPx}px`,
+                        flexShrink: 10,
+                      }}
+                      trackHeightClass="h-[3px]"
+                      thumbSizeClass="h-2 w-2"
+                      sliderContainerHeightClass="h-4"
+                      gapClass="gap-1.5"
+                      wrapperClassName="pl-0.5"
+                      ariaLabel="Volume"
+                    />
+
+                    {isSpotifyConnected && (
+                      <div className="shrink-0">
                         <SpotifyDevicePicker
                           dominantColor={dominantColor}
                           buttonSizePx={Math.round(32 * playerScale)}
                           iconSizePx={Math.round(15 * playerScale)}
                           onOpenChange={setDevicePickerOpen}
                         />
-                      )}
-                    </div>
-                  </div>
+                      </div>
+                    )}
+                  </>
                 )}
-              </div>
 
-              {/* 5 & 6. Always-visible view toggle + Search field (shrinks first down to 34px*scale round button) */}
-              <div
-                ref={capsuleRightRef}
-                className="flex shrink-0 items-center"
-                style={{ gap: `${capsulePlan.gapPx}px` }}
-              >
+                {/* 5. Always-visible view toggle (never shrinks) */}
                 <button
-                  ref={capsuleViewBtnRef}
                   type="button"
                   onClick={toggleAppView}
                   aria-label={
@@ -2400,10 +2330,16 @@ export const AppView: React.FC<AppViewProps> = ({
                   <SpeechBubbleIcon size={Math.round(15 * playerScale)} />
                 </button>
 
-                {!capsulePlan.showCompactSearchBtn ? (
+                {/* 6. Search field (shrinks first, flex-shrink: 100) or compact round button */}
+                {!showCompactSearchBtn ? (
                   <div
-                    className="relative flex shrink-0 items-center"
-                    style={{ width: `${capsulePlan.searchW}px`, transition: 'width 300ms ease-out' }}
+                    ref={capsuleSearchWrapperRef}
+                    className="relative flex items-center"
+                    style={{
+                      flex: `0 1 ${searchBasisPx}px`,
+                      minWidth: `${searchMinPx}px`,
+                      flexShrink: 100,
+                    }}
                   >
                     <span
                       aria-hidden="true"
@@ -2432,7 +2368,7 @@ export const AppView: React.FC<AppViewProps> = ({
                         paddingLeft: pxScale(28),
                         paddingRight: searchQuery
                           ? pxScale(26)
-                          : capsulePlan.showSearchHint
+                          : showSearchHint
                           ? pxScale(44)
                           : pxScale(10),
                         fontSize: `${(12 * playerScale).toFixed(1)}px`,
@@ -2458,7 +2394,7 @@ export const AppView: React.FC<AppViewProps> = ({
                         <CloseIcon size={Math.round(10 * playerScale)} />
                       </button>
                     ) : (
-                      capsulePlan.showSearchHint && (
+                      showSearchHint && (
                         <span
                           style={{
                             right: pxScale(10),
