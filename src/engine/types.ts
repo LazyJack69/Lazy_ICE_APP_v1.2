@@ -294,6 +294,21 @@ export type LazyIceBridge = {
   isCleanDesktop?: () => boolean;
   onCleanDesktopChange?: (cb: (on: boolean) => void) => () => void;
   relaunch?: () => void;
+  checkForUpdate?: () => Promise<UpdateState>;
+  downloadUpdate?: () => Promise<UpdateState>;
+  installUpdate?: () => void;
+  getUpdateState?: () => UpdateState;
+  onUpdateStatus?: (cb: (s: UpdateState) => void) => () => void;
+  openUpdatePage?: () => void;
+};
+
+export type UpdateState = {
+  status: 'idle' | 'checking' | 'none' | 'available' | 'downloading' | 'ready' | 'error' | 'dev';
+  current: string;
+  version?: string;
+  percent?: number;
+  notes?: string | null;
+  error?: string | null;
 };
 
 declare global {

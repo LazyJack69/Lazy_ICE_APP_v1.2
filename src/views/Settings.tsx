@@ -49,6 +49,7 @@ import type {
   HaloStyle,
   HaloVisibility,
   LyricsSize,
+  UpdateState,
 } from '../engine/types';
 import { getDominantColor, hexWithAlpha, lighterHex } from '../utils/color';
 import { computeArtworkGradient } from './Desktop';
@@ -477,6 +478,109 @@ export const Settings: React.FC<{
     setRelaunching(true);
     window.setTimeout(() => fn(), 0);
   }, [relaunching]);
+  const hasUpdateBridge =
+    typeof window !== 'undefined' && typeof window.lazyIce?.checkForUpdate === 'function';
+  const hasGetUpdateState =
+    typeof window !== 'undefined' && typeof window.lazyIce?.getUpdateState === 'function';
+  const canOpenUpdatePage =
+    typeof window !== 'undefined' && typeof window.lazyIce?.openUpdatePage === 'function';
+  const [updateState, setUpdateState] = useState<UpdateState | null>(() => {
+    if (typeof window === 'undefined' || typeof window.lazyIce?.getUpdateState !== 'function') {
+      return null;
+    }
+    try {
+      return window.lazyIce.getUpdateState();
+    } catch {
+      return null;
+    }
+  });
+  const mountedRef = useRef<boolean>(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    const bridge = typeof window !== 'undefined' ? window.lazyIce : undefined;
+    if (typeof bridge?.getUpdateState === 'function') {
+      try {
+        setUpdateState(bridge.getUpdateState());
+      } catch {
+        // Ignore bridge errors
+      }
+    }
+    const unsubscribe =
+      typeof bridge?.onUpdateStatus === 'function'
+        ? bridge.onUpdateStatus((next) => {
+            if (mountedRef.current && next) {
+              setUpdateState(next);
+            }
+          })
+        : undefined;
+    return () => {
+      mountedRef.current = false;
+      if (typeof unsubscribe === 'function') {
+        unsubscribe();
+      }
+    };
+  }, []);
+  const handleCheckForUpdate = useCallback(() => {
+    const fn = window.lazyIce?.checkForUpdate;
+    if (!fn) return;
+    setUpdateState((prev) => ({
+      status: 'checking',
+      current: prev?.current ?? '0.1',
+    }));
+    fn()
+      .then((next) => {
+        if (mountedRef.current && next) {
+          setUpdateState(next);
+        }
+      })
+      .catch((err) => {
+        if (mountedRef.current) {
+          setUpdateState((prev) => ({
+            status: 'error',
+            current: prev?.current ?? '0.1',
+            error:
+              err instanceof Error && err.message
+                ? err.message
+                : 'Impossible de vérifier les mises à jour.',
+          }));
+        }
+      });
+  }, []);
+  const handleDownloadUpdate = useCallback(() => {
+    const fn = window.lazyIce?.downloadUpdate;
+    if (!fn || updateState?.status !== 'available') return;
+    fn()
+      .then((next) => {
+        if (mountedRef.current && next) {
+          setUpdateState(next);
+        }
+      })
+      .catch((err) => {
+        if (mountedRef.current) {
+          setUpdateState((prev) => ({
+            status: 'error',
+            current: prev?.current ?? '0.1',
+            error:
+              err instanceof Error && err.message
+                ? err.message
+                : 'Impossible de télécharger la mise à jour.',
+          }));
+        }
+      });
+  }, [updateState?.status]);
+  const handleInstallUpdate = useCallback(() => {
+    const fn = window.lazyIce?.installUpdate;
+    if (!fn || updateState?.status !== 'ready') return;
+    fn();
+  }, [updateState?.status]);
+  const handleOpenUpdatePage = useCallback(() => {
+    window.lazyIce?.openUpdatePage?.();
+  }, []);
+  const showUpdateSection = hasUpdateBridge && updateState?.status !== 'dev';
+  const footerVersion =
+    hasGetUpdateState && updateState?.current ? updateState.current : '0.1';
+  const hasUpdateDot =
+    updateState?.status === 'available' || updateState?.status === 'ready';
   const [displays, setDisplays] = useState<DisplayInfo[]>([]);
   const [youtubeKeyInput, setYoutubeKeyInput] = useState<string>('');
   const [showYoutubeHelp, setShowYoutubeHelp] = useState<boolean>(false);
@@ -1146,6 +1250,155 @@ export const Settings: React.FC<{
                       );
                     })()}
                   </section>
+
+                  {showUpdateSection && (
+                    <>
+                      <div className="h-px bg-white/[0.07]" />
+
+                      {/* Section Mise à jour */}
+                      <section>
+                        <h2 className="mb-1.5 text-[11px] font-normal uppercase tracking-[0.12em] text-white/45">
+                          Mise à jour
+                        </h2>
+                        <div className="space-y-2.5">
+                          <p className="text-[13px] leading-snug text-white/70">
+                            Version actuelle : {updateState?.current ?? '0.1'}
+                          </p>
+
+                          {(!updateState ||
+                            updateState.status === 'idle' ||
+                            updateState.status === 'none' ||
+                            updateState.status === 'error') && (
+                            <div className="space-y-2">
+                              <button
+                                type="button"
+                                onClick={handleCheckForUpdate}
+                                className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-white/12 bg-white/[0.06] px-3.5 py-1.5 text-[12.5px] font-medium text-white/85 backdrop-blur-md transition-colors hover:border-white/20 hover:bg-white/[0.12] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+                              >
+                                Rechercher une mise à jour
+                              </button>
+
+                              {updateState?.status === 'none' && (
+                                <p className="flex items-center gap-1.5 text-[12px] leading-snug text-white/70">
+                                  <span
+                                    aria-hidden="true"
+                                    className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#34D399]"
+                                    style={{ boxShadow: '0 0 6px #34D399' }}
+                                  />
+                                  <span>Lazy Ice est à jour.</span>
+                                </p>
+                              )}
+
+                              {updateState?.status === 'error' && (
+                                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-[12px] leading-snug">
+                                  <span className="text-[#FBBF24]">
+                                    {updateState.error || "Aucune version publiée pour l'instant."}
+                                  </span>
+                                  {canOpenUpdatePage && (
+                                    <button
+                                      type="button"
+                                      onClick={handleOpenUpdatePage}
+                                      className="cursor-pointer text-[12px] text-white/60 transition-colors hover:text-white hover:underline focus-visible:underline focus-visible:outline-none"
+                                    >
+                                      Télécharger à la main
+                                    </button>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          )}
+
+                          {updateState?.status === 'checking' && (
+                            <div>
+                              <button
+                                type="button"
+                                disabled
+                                className="inline-flex cursor-wait items-center gap-2 rounded-full border border-white/12 bg-white/[0.06] px-3.5 py-1.5 text-[12.5px] font-medium text-white/80 opacity-75 backdrop-blur-md"
+                              >
+                                <span
+                                  aria-hidden="true"
+                                  className="h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-white/25 border-t-white"
+                                />
+                                <span>Recherche…</span>
+                              </button>
+                            </div>
+                          )}
+
+                          {updateState?.status === 'available' && (
+                            <div className="space-y-2">
+                              <p className="text-[13px] font-medium leading-snug text-white/90">
+                                Version {updateState.version ?? ''} disponible
+                              </p>
+                              {updateState.notes && (
+                                <p className="line-clamp-4 text-[12px] leading-snug text-white/60">
+                                  {updateState.notes}
+                                </p>
+                              )}
+                              <button
+                                type="button"
+                                onClick={handleDownloadUpdate}
+                                className="inline-flex cursor-pointer items-center gap-2 rounded-full px-3.5 py-1.5 text-[12.5px] font-semibold text-[#050608] transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50"
+                                style={{
+                                  backgroundColor: accentColor,
+                                  boxShadow: `0 2px 12px ${hexWithAlpha(accentColor, 0.35)}`,
+                                }}
+                              >
+                                Télécharger
+                              </button>
+                            </div>
+                          )}
+
+                          {updateState?.status === 'downloading' && (
+                            <div className="space-y-1.5">
+                              <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                                <div
+                                  className="h-full rounded-full transition-all duration-300 ease-out"
+                                  style={{
+                                    width: `${Math.max(0, Math.min(100, Math.round(updateState.percent ?? 0)))}%`,
+                                    backgroundColor: accentColor,
+                                  }}
+                                />
+                              </div>
+                              <p className="text-[12px] tabular-nums leading-snug text-white/70">
+                                Téléchargement… {Math.max(0, Math.min(100, Math.round(updateState.percent ?? 0)))} %
+                              </p>
+                            </div>
+                          )}
+
+                          {updateState?.status === 'ready' && (
+                            <div className="space-y-2">
+                              <p className="text-[13px] font-medium leading-snug text-white/90">
+                                Prête à installer
+                              </p>
+                              <button
+                                type="button"
+                                onClick={handleInstallUpdate}
+                                className="inline-flex cursor-pointer items-center gap-2 rounded-full px-3.5 py-1.5 text-[12.5px] font-semibold text-[#050608] transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50"
+                                style={{
+                                  backgroundColor: accentColor,
+                                  boxShadow: `0 2px 12px ${hexWithAlpha(accentColor, 0.35)}`,
+                                }}
+                              >
+                                Installer et relancer
+                              </button>
+                            </div>
+                          )}
+
+                          {canOpenUpdatePage && updateState?.status !== 'error' && (
+                            <div>
+                              <button
+                                type="button"
+                                onClick={handleOpenUpdatePage}
+                                className="cursor-pointer text-[12px] text-white/60 transition-colors hover:text-white hover:underline focus-visible:underline focus-visible:outline-none"
+                              >
+                                Télécharger à la main
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </section>
+                    </>
+                  )}
 
                   <div className="h-px bg-white/[0.07]" />
 
@@ -3595,7 +3848,20 @@ export const Settings: React.FC<{
 
           {/* Footer */}
           <div className="mt-2.5 flex items-center justify-between border-t border-white/[0.06] pt-2.5">
-            <span className="text-[11px] text-white/35">Lazy Ice v0.1</span>
+            <span className="inline-flex items-center gap-1.5 text-[11px] text-white/35">
+              <span>Lazy Ice v{footerVersion}</span>
+              {hasUpdateDot && (
+                <span
+                  aria-label="Mise à jour disponible"
+                  title="Mise à jour disponible"
+                  className="h-1.5 w-1.5 shrink-0 rounded-full"
+                  style={{
+                    backgroundColor: accentColor,
+                    boxShadow: `0 0 6px ${accentColor}`,
+                  }}
+                />
+              )}
+            </span>
             {canRelaunch && (
               <button
                 type="button"
